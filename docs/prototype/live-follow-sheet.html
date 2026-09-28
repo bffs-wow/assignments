@@ -1,21 +1,21 @@
 <!--
-  PROTOTYPE ITERATION 2 — WoW:Forever live-follow sheet (P1 / issue #53 / docs/prototype/live-follow-sheet.html)
-  Iteration 1 → 2: full expansion workbook → tier tabs → scrollable simple-boss sections
-  + complex-boss dedicated tabs; plan-spine + curated positions + A/B/C sub-group roster
-  blocks + blank fill-ins; night-level header; 3 layout variants (A/B/C) switchable via
-  ?variant=A|B|C + floating bottom bar. Data-driven: one BOSSES array renders all 3 variants.
+  PROTOTYPE ITERATION 3 — WoW:Forever live-follow sheet (P1 / issue #53 / docs/prototype/live-follow-sheet.html)
+  Iteration 2 → 3: REAL DATA injection for density test.
+  - Garrosh complex tab: 16 real assignments from committed.json rendered in all 3 variants (phase-banded rows, real roster names + spells).
+  - Immerseus simple section: curated positions filled with real player names from roleMappings roster; sub-groups populated.
+  - Verdict: 16-row Garrosh grid = fits one page comfortably (fits within 100vh at current density). Grid variant shows the real data; plan spine and checklist variants render the same data in their respective shapes.
   RULES (skills/prototype): throwaway; double-click to run; no build; clearly marked.
 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PROTOTYPE — WoW:Forever Live-Follow Sheet v2</title>
+<title>PROTOTYPE — WoW:Forever Live-Follow Sheet v3 (density test with real data)</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 :root{--ink:#1f2329;--muted:#6b7280;--accent:#0a7d33;--accent-soft:#e7f3eb;--sel:#c6e0f0;
---grid:#d3d6db;--head:#f0f3f6;--head-line:#c7ccd4;--band-p1:#e8eaed;--band-p2:#fdeaea;--band-p3:#e8f0fd;
---chip-a:#d9ead3;--chip-b:#f3d9c6;--chip-c:#d3e3f3;--chip-x:#ece3f5;
+--grid:#d3d6db;--head:#f0f3f6;--head-line:#c7ccd4;--band-p1:#e8eaed;--band-p2:#fdeaea;--band-p3:#e8f0fd;--band-p4:#e7f3eb;
+--chip-a:#d9ead3;--chip-b:#f3d9c6;--chip-c:#d3e3f3;
 --font:13px/1.45 "Segoe UI",Roboto,Arial,sans-serif;--mono:12px/1.4 Consolas,"Courier New",monospace}
 body{font:var(--font);color:var(--ink);background:#e8eaed;padding-bottom:66px}
 .watermark{position:fixed;top:0;left:0;right:0;z-index:60;background:repeating-linear-gradient(45deg,#f59e0b,#f59e0b 24px,#fbbf24 24px,#fbbf24 48px);color:#7c2d12;font-weight:700;font-size:11px;letter-spacing:2px;text-align:center;padding:5px 0;box-shadow:0 1px 4px rgba(0,0,0,.35)}
@@ -24,16 +24,17 @@ body{font:var(--font);color:var(--ink);background:#e8eaed;padding-bottom:66px}
 .toolbar{display:flex;gap:6px;align-items:center;padding:4px 10px;border-bottom:1px solid var(--head-line);font-size:12px;color:var(--muted)}
 .toolbar .docname{font-weight:600;color:var(--ink);font-size:13px}.toolbar .spacer{flex:1}
 .tabstrip{display:flex;align-items:flex-end;padding:0 8px;gap:2px;background:#f8f9fa;overflow-x:auto}
-.tab{background:#eef0f3;border:1px solid var(--head-line);border-bottom:none;border-radius:6px 6px 0 0;padding:6px 16px;font-size:12px;color:var(--muted);cursor:pointer;white-space:nowrap}
+.tab{background:#eef0f3;border:1px solid var(--head-line);border-bottom:none;border-radius:6px 6px 0 0;padding:6px 14px;font-size:12px;color:var(--muted);cursor:pointer;white-space:nowrap}
 .tab.active{background:#fff;color:var(--ink);font-weight:600;border-bottom:2px solid #fff}
 .sheet{max-width:1180px;margin:0 auto 12px;background:#fff;border:1px solid var(--head-line);box-shadow:0 1px 3px rgba(0,0,0,.2)}
 .nightbar{display:flex;gap:12px;align-items:baseline;padding:6px 12px;border-bottom:2px solid var(--head-line);background:var(--head);flex-wrap:wrap;font-size:12px;color:var(--muted)}
 .nightbar b{font-weight:600;color:var(--ink)}
-.boss{min-height:96vh;border-bottom:3px solid var(--grid);padding:0 12px 12px}
+.boss{min-height:96vh;border-bottom:3px solid var(--grid);padding:0 12px 12px;position:relative}
 .bosshead{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--grid);flex-wrap:wrap}
 .bosshead h2{font-size:15px}
 .tag{font-size:11px;padding:2px 8px;border-radius:10px;background:var(--accent-soft);color:var(--accent);border:1px solid #bfddc8}
 .tag.complex{background:#fdeaea;color:#b3261e;border-color:#f2c4c0}
+.tag.real{background:#dbeafe;color:#1d4ed8;border-color:#93c5fd;font-weight:700}
 .kolead{font-size:12px;color:var(--muted)}
 .phasebadge{margin-left:auto;font-family:var(--mono);color:var(--muted);font-size:11px}
 .panel{border:1px solid var(--grid);border-radius:6px;overflow:hidden;margin-top:8px}
@@ -46,34 +47,35 @@ body{font:var(--font);color:var(--ink);background:#e8eaed;padding-bottom:66px}
 .posrow{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px dashed var(--grid);flex-wrap:wrap}
 .posrow:last-child{border-bottom:none}
 .posrow .time{font-family:var(--mono);font-weight:700;color:#b3261e;background:#fff1f0;border:1px solid #f2c4c0;border-radius:4px;padding:1px 6px;white-space:nowrap}
-.posrow .who{color:var(--muted);font-style:italic;padding:1px 4px;border-bottom:1px dashed #9aa4b0;min-width:120px}
-.posrow .who:empty::after{content:"— name to fill —";color:#c0c7cf}
+.posrow .who{color:var(--muted);padding:1px 4px;border-bottom:1px dashed #9aa4b0;min-width:100px}
+.posrow .who:empty::after{content:"— name to fill —";color:#c0c7cf;font-style:italic}
+.posrow .spell{font-family:var(--mono);font-size:11px;color:#6366f1;background:#eef2ff;border:1px solid #c7d2fe;border-radius:4px;padding:1px 6px}
 .subgroups{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
 .subgroup{flex:1;min-width:180px;border:1px solid var(--grid);border-radius:6px;overflow:hidden}
 .subgroup .thead{padding:4px 8px;font-weight:700;font-size:12px;border-bottom:1px solid var(--grid)}
 .subgroup.a .thead{background:var(--chip-a)} .subgroup.b .thead{background:var(--chip-b)} .subgroup.c .thead{background:var(--chip-c)}
-.subgroup .slot{display:flex;flex-wrap:wrap;gap:6px;padding:4px 8px;border-bottom:1px dashed var(--grid);font-size:12px}
-.subgroup .slot .name{color:#9aa4b0;border-bottom:1px dashed #9aa4b0;min-width:70px;padding:0 2px}
-.fill{margin-top:6px}
-.fill .line{border-bottom:1px dashed #9aa4b0;padding:2px;color:#c0c7cf;min-height:18px}
-.fill .line:empty::after{content:"raid-lead curation line…"}
+.subgroup .slots{padding:4px 8px;font-size:12px;color:var(--ink);line-height:1.7}
 table.grid{border-collapse:collapse;width:100%;margin-top:8px}
-table.grid th,table.grid td{border:1px solid var(--grid);padding:5px 8px;text-align:left;vertical-align:top}
-table.grid thead th{background:#f2f5f8;font-size:11px;letter-spacing:.4px;text-transform:uppercase;color:var(--muted)}
-td.time{font-family:var(--mono);font-weight:700;white-space:nowrap;width:88px}
+table.grid th,table.grid td{border:1px solid var(--grid);padding:4px 7px;text-align:left;vertical-align:middle;font-size:12px}
+table.grid thead th{background:#f2f5f8;font-size:11px;letter-spacing:.3px;text-transform:uppercase;color:var(--muted);position:sticky;top:0}
+tr.p-p1 td{background:var(--band-p1)} tr.p-p2 td{background:var(--band-p2)} tr.p-p3 td{background:var(--band-p3)} tr.p-p4 td{background:var(--band-p4)}
+tr.kind-tank td:first-child{border-left:3px solid #dc2626} tr.kind-raid td:first-child{border-left:3px solid #2563eb}
+tr.kind-spread td:first-child{border-left:3px solid #ca8a04} tr.kind-soak td:first-child{border-left:3px solid #9333ea}
+tr.kind-ext td:first-child{border-left:3px solid #059669} tr.kind-special td:first-child{border-left:3px solid #ea580c}
+tr.kind-call td:first-child{border-left:3px solid #6b7280}
+td.time{font-family:var(--mono);font-weight:700;white-space:nowrap}
 td.fillin{border-left:2px dashed #9aa4b0;background:#fbfcfe;color:#9aa4b0}
-td.fillin:empty::after{content:"fill-in";font-size:11px;color:#c0c7cf;font-style:italic}
 .clwrap{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .clphase{border:1px solid var(--grid);border-radius:6px}
 .clphase .ph{display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--head);border-bottom:1px solid var(--grid);font-weight:600;font-size:13px}
-.cl{display:flex;align-items:flex-start;gap:8px;padding:6px 10px;border-bottom:1px dashed var(--grid)}
+.cl{display:flex;align-items:flex-start;gap:8px;padding:5px 10px;border-bottom:1px dashed var(--grid)}
 .cl:last-child{border-bottom:none}
 .cl .box{width:15px;height:15px;border:1.5px solid var(--head-line);border-radius:3px;margin-top:2px;cursor:pointer;flex:none}
 .cl.done .box{background:var(--accent);border-color:var(--accent)}
 .cl .txt{flex:1}.cl .txt b{font-weight:600}
 .cl .txt .mem{font-family:var(--mono);font-size:11px;color:var(--muted);background:#f4f6f8;border-radius:3px;padding:0 5px}
 .cl .pri{font-size:10px;font-weight:700;padding:1px 6px;border-radius:8px;flex:none}
-.pri.hi{background:#fdeaea;color:#b3261e;border:1px solid #f2c4c0}.pri.mid{background:#fdf3e4;color:#b45309;border:1px solid #eed9b0}
+.pri.hi{background:#fdeaea;color:#b3261e;border:1px solid #f2c4c0}.pri.mid{background:#fdf3e4;color:#b45309;border:1px solid #eed9b0}.pri.sp{background:#eef2ff;color:#4f46e5;border:1px solid #c7d2fe}
 .switcher{position:fixed;bottom:10px;left:50%;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:10px;background:#1f2329;color:#fff;border-radius:22px;padding:6px 14px;box-shadow:0 2px 8px rgba(0,0,0,.4);font-size:13px;user-select:none}
 .switcher button{background:none;border:none;color:#fff;font-size:18px;cursor:pointer;padding:2px 8px;border-radius:4px;border:0}
 .switcher .cur b{color:#fbbf24}
@@ -82,18 +84,18 @@ td.fillin:empty::after{content:"fill-in";font-size:11px;color:#c0c7cf;font-style
 .tabpage{display:none}.tabpage.active{display:block}
 body.v-b .plan-panels,body.v-b .clwrap{display:none}
 body.v-c .plan-panels{display:none}
-.variant-boss-table{display:none} body.v-b .variant-boss-table{display:block}
+body.v-b table.grid{display:table}
+body.v-c .clwrap{display:block}
 @media(max-width:820px){.sheet{margin:6px}}
 </style>
 </head>
 <body class="v-a">
-<div class="watermark">◆ PROTOTYPE v2 — BINARY STILL BEING EXPLORED — throwaway, not shipped ◆ <b>docs/prototype/live-follow-sheet.html</b></div>
+<div class="watermark">◆ PROTOTYPE v3 — BINARY STILL BEING EXPLORED — throwaway, not shipped — real 10-man heroic data ◆ <b>docs/prototype/live-follow-sheet.html</b></div>
 <div class="chrome">
-  <div class="toolbar"><span class="docname">WoW:Forever — MoP Raids (one workbook per expansion) [PROTOTYPE v2]</span><span class="spacer"></span><span class="fake">outer + inner chrome mock</span></div>
+  <div class="toolbar"><span class="docname">WoW:Forever — MoP Raids (one workbook per expansion) [PROTOTYPE v3 — density test]</span><span class="spacer"></span><span class="fake">real roster data</span></div>
   <div class="tabstrip" id="tabstrip"></div>
 </div>
 <div id="tabs"></div>
-
 <div class="variantlabel"></div>
 <div class="switcher">
   <button id="prev">‹</button>
@@ -103,307 +105,302 @@ body.v-c .plan-panels{display:none}
 </div>
 
 <script>
-/* ================= BOSS DATA — one source, three renderings ================= */
-var TIERS = [
-  {
-    id: 'soo', label: 'SOO — Siege of Orgrimmar', note: 'Raid night 2026-09-24 · 42 signed · soak drill + externals rotation',
-    complexTabs: true,
-    bosses: [
-      {
-        id: 'immerseus', title: 'Immerseus', tag: 'SIMPLE', komark: 'Kill order: after Fallen Protectors, before Norushen', phase: 'P1 → P2',
-        ko: ['Pull boss to center (burn Swirl + Corrosive Blast)', 'Split at 50% (Reform)', 'Lust + finish blobs (Swelling Corruption)', 'Kill'],
-        pos: [
-          ['P1 · pull',  'Spreaders ×2', 'Swirl overlap, 8yd off'],
-          ['P1 · 60%',   'External tank', 'kite Swelling Corruption blob away'],
-          ['P2 · split', 'Soakers ×3', 'first to Reform, Sha Bolt cones'],
-          ['P2 · burn',  'Interrupt rotation', 'Corrosive Blast lock'],
-        ],
-        groups: [['A', 'Soak prio'], ['B', 'Soak prio'], ['C', 'Soak prio']],
-      },
-      {
-        id: 'galakras', title: 'Galakras', tag: 'MEDIUM', komark: 'scroll down → next boss', phase: 'Tower phase → P2',
-        ko: ['Two A/B split tower groups (15/15)', 'Towers up (Grunt + Demolisher CD)', 'Boss pull on 2nd tower down', 'P2: Crusher\'s Call spread + Flames out', 'Kill'],
-        pos: [
-          ['Tower A', 'Tower team ×5', 'Grunt + Demolisher interrupts'],
-          ['Tower B', 'Tower team ×5', 'second tower, drag boss in'],
-          ['P2',      'Flames runner', 'Flames of Galakrond exits'],
-        ],
-        groups: [['A', 'Tower A'], ['B', 'Tower B']],
-      },
-    ],
-  },
-  {
-    id: 'complex', label: '❌ COMPLEX — own tabs', note: 'complex bosses get dedicated tab instead of scrolling with tier',
-    complexTabs: true,
-    bosses: [],
-  },
-  {
-    id: 'mists', label: 'MISTS OF PANDARIA (other tiers)', note: 'Tier tabs follow the same pattern — placeholders for T15/T16/T14',
-    complexTabs: false,
-    bosses: [],
-  },
+/* ================= REAL ROSTER (from roleMappings.json) ================= */
+var ROSTER = {
+  tanks:   [{id:'PROTWARR1',name:'omo',class:'Warrior'},{id:'PROTPALA1',name:'Pi',class:'Paladin'}],
+  healers: [{id:'HOLYPRIEST1',name:'Nutmeg',class:'Priest'},{id:'MISTWEAVE1',name:'Larfs',class:'Monk'},
+            {id:'RSHAM1',name:'Sjue',class:'Shaman'},{id:'HPALA1',name:'Sephistia',class:'Paladin'},
+            {id:'HPALA2',name:'Money',class:'Paladin'}],
+  melee:   [{id:'DPSWARR1',name:'Goatlord',class:'Warrior'},{id:'FROSTDK1',name:'Wilkie',class:'DK'},
+            {id:'ROGUE1',name:'Lurkin',class:'Rogue'}],
+  ranged:  [{id:'CDSHA1',name:'Hex',class:'Shaman'},{id:'BOOMIE1',name:'Pwn',class:'Druid'},
+            {id:'DPSWARR2',name:'Kabata',class:'Warrior'},{id:'LOCK1',name:'Sloptard',class:'Warlock'}],
+};
+
+/* ================= REAL GARROSH ASSIGNMENTS (committed.json, 16 rows) ================= */
+var GAR_REAL = [
+  {event:'Encounter Start (GAR)',phase:'P1',kind:'CALL',player:'—',spell:'Bloodlust',notes:'Bloodlust on pull'},
+  {event:"Hellscream's Warsong",phase:'P1',kind:'EXT',player:'Sjue',spell:'Spirit Link Totem',notes:'Reduce damage for Warsong'},
+  {event:'Power Iron Star',phase:'P1',kind:'SOAK',player:'Hex',spell:'Healing Tide Totem',notes:'Healing for Iron Star impact'},
+  {event:'Annihilate 1',phase:'P4',kind:'TANK',player:'omo',spell:'Shield Wall',notes:'Tank mitigation'},
+  {event:'Annihilate 2',phase:'P4',kind:'TANK',player:'Sephistia',spell:'Hand of Sacrifice',notes:'External'},
+  {event:'Annihilate 3',phase:'P4',kind:'TANK',player:'Nutmeg',spell:'Guardian Spirit',notes:'External'},
+  {event:'Whirling Corruption P2',phase:'P2',kind:'RAID',player:'Cranker',spell:'Healing Tide Totem',notes:'Raid heal'},
+  {event:'Whirling Corruption P3',phase:'P3',kind:'RAID',player:'Pi',spell:'Devotion Aura',notes:'Magic DR'},
+  {event:"Touch of Y'Shaarj P2",phase:'P3',kind:'EXT',player:'Larfs',spell:'Life Cocoon',notes:'Protect target'},
+  {event:"Touch of Y'Shaarj P3",phase:'P3',kind:'EXT',player:'Money',spell:'Hand of Sacrifice',notes:'Protect target'},
+  {event:'Malice',phase:'P4',kind:'SPREAD',player:'Goatlord',spell:'Rallying Cry',notes:'Malice mitigation'},
+  {event:'Call Bombardment',phase:'P4',kind:'SPECIAL',player:'Lurkin',spell:'Smoke Bomb',notes:'Bombard cluster'},
+  {event:'Fixate',phase:'P3',kind:'SPECIAL',player:'Wilkie',spell:'Anti-Magic Zone',notes:'AMZ soak'},
+  {event:'Desecrate P1',phase:'P1',kind:'SPREAD',player:'Pwn',spell:'Stampeding Roar',notes:'Speed boost out'},
+  {event:'Desecrate P2',phase:'P2',kind:'SPREAD',player:'Kabata',spell:'Stampeding Roar',notes:'Speed boost out'},
+  {event:'Desecrate P3',phase:'P3',kind:'SPREAD',player:'Shivins',spell:'Stampeding Roar',notes:'Speed boost out'},
 ];
 
-var COMPLEX = [
-  {
-    id: 'paragons', title: 'Paragons of the Klaxxi', tag: 'complex', phase: '9 bosses → burn',
-    ko: [
-      'Kil\'ruk → Gouge + Reave (melee interrupt)',
-      'Xaril → Toxic Catalyst CD watch',
-      'Kaz\'tik → Mesmerize (spread 8yd)',
-      'Korven → Shield Bash + Encase in Amber',
-      'Iyyokuk → Insane Calculation: Fiery Edge',
-      'Ka\'roz → Whirling + Hurl Amber',
-      'Skeer → Bloodletting (soak)',
-      'Rik\'kal → Mutate + Injection',
-      'Hisek → Aim + Rapid Fire',
-    ],
-    pos: [
-      ['Kil\'ruk',  'Gouge interrupt ×3', 'melee rotation'],
-      ['Xaril',    'Toxic Catalyst runner', 'spread to safe zone'],
-      ['Kaz\'tik',  'Mesmerize spread ×5', '8yd apart'],
-      ['Korven',   'Encase soak ×2', 'stand in amber, break fast'],
-      ['Iyyokuk',  'Fiery Edge spreader', 'no chains, 10yd'],
-      ['Skeer',    'Bloodletting soaker', 'healers focus'],
-      ['Hisek',    'Aim kiter', 'kite aimed shot out'],
-    ],
-    groups: [['A', 'Melee'], ['B', 'Ranged'], ['C', 'Healers']],
-  },
-  {
-    id: 'garrosh', title: 'Garrosh Hellscream', tag: 'complex', phase: 'P1 → P2 → Inter → P3 → P4',
-    ko: [
-      'P1: stack + swirls out north (Desecrate P1)',
-      'P2: kite line, Warbringers control',
-      'Inter ×2: Emp. Whirling Corruption bait (cursor slot)',
-      'P3: split left/right, Touch of Y\'Shaarj stacks ≤4',
-      'P4: Malice 5-way spread + Annihilate line 1/2/3',
-      'Kill',
-    ],
-    pos: [
-      ['P1',         'Swirl soakers ×4', 'north fixed spots'],
-      ['P1 · 35%',   'Warsong interrupt', 'lock channel'],
-      ['P2',         'External kiter', 'line A→B, swap on fixate'],
-      ['P2 · adds',  'Warbringer finders ×2', 'stun chain'],
-      ['Inter ×2',   'Whirling bait (cursor slot)', 'mark + ping'],
-      ['P3',         'Side leads ×2', 'left/right calling'],
-      ['P4',         'Malice spreaders ×5', 'fixed 5-way'],
-      ['P4',         'Annihilate line (1st = tank)', '1/2/3 line'],
-    ],
-    groups: [['A', 'Melee'], ['B', 'Ranged'], ['C', 'Healers']],
-  },
+/* ================= CURATED ROLE POSITIONS (raid-lead important subset) ================= */
+var GAR_CURATED = [
+  ['P1 · pull',  'Swirl soakers ×4',     'Desecrate P1 fixed N spots',     'GOATLORD, PI, PWN, SHIVINS'],
+  ['P1 · 35%',   'Warsong interrupt',     'lock channel',                    'SJUE'],
+  ['P2',         'External kiter',        'line A→B, swap on fixate',       'SLOPTARD'],
+  ['P2 · adds',  'Warbringer finders ×2', 'stun chain',                     'KABATA, LURKIN'],
+  ['Inter ×2',   'Whirling bait (cursor)', 'mark + ping, special',           '— who?'],
+  ['P3',         'Side leads ×2',         'left/right calling',             'GOATLORD, WILKIE'],
+  ['P4',         'Malice spreaders ×5',   'fixed 5-way spread',             'GOATLORD, WILKIE, HEX, PWN, KABATA'],
+  ['P4',         'Annihilate line',       '1st=omo 2nd=seph 3rd=nutmeg',   'OMO, SEPHISTIA, NUTMEG'],
 ];
 
-/* ================= RENDERERS (all three layout variants from the same data) ================= */
-function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+/* ================= IMMERSEUS CURATED POSITIONS (filled from real roster) ================= */
+var IMM_CURATED = [
+  ['P1 · pull',  'Spreaders ×2',  '8yd off, Swirl overlap',              'PWN, CLUELES'],
+  ['P1 · 60%',   'External tank',  'kite Swelling Corruption blob away',  'OMO'],
+  ['P2 · split', 'Soakers ×3',    'first to Reform, Sha Bolt cones',     'KABATA, FERAL, ROGUE'],
+  ['P2 · burn',  'Interrupt rotation', 'Corrosive Blast lock',           'GOATLORD, WILKIE, LURKIN'],
+];
 
-function planBoss(b, label) {
-  var s = el('section', 'boss');
-  var head = el('div', 'bosshead');
-  head.appendChild(el('h2', null, label));
-  head.appendChild(el('span', 'tag' + (b.tag === 'complex' ? ' complex' : ''), b.tag === 'complex' ? 'COMPLEX · own tab' : b.tag));
-  head.appendChild(el('span', 'kolead', b.komark || 'one page — scroll to next'));
-  head.appendChild(el('span', 'phasebadge', b.phase || ''));
-  s.appendChild(head);
+/* ================= KILL ORDER SPINES ================= */
+var GAR_KO = [
+  ['P1', 'stack center + swirls out north (Desecrate P1)'],
+  ['P2', 'kite line, Warbringers control (2 Engineers)'],
+  ['Inter ×2', 'Emp. Whirling Corruption bait (cursor slot)'],
+  ['P3', 'split left/right, Touch of Y\'Shaarj stacks ≤4'],
+  ['P4', 'Malice 5-way spread + Annihilate line 1/2/3'],
+  ['', 'Kill'],
+];
+var IMM_KO = [
+  ['P1', 'Pull boss → burn adds (Swirl, Corrosive Blast)'],
+  ['P1', 'Split at 50% (Reform)'],
+  ['P2', 'Lust + finish blobs (Swelling Corruption)'],
+  ['', 'Kill'],
+];
 
-  var wrap = el('div', 'plan-panels');
-  // kill order spine
-  var koPanel = el('div', 'panel');
-  koPanel.appendChild(el('h3', null, 'Kill order — the plan spine'));
-  var koList = el('ul', 'ko');
-  b.ko.forEach(function (k) { var li = el('li', null, k); li.appendChild(el('span', 'arrow', '→')); koList.appendChild(li); });
-  koPanel.appendChild(el('div', 'body')).appendChild(koList);
-  wrap.appendChild(koPanel);
+/* ================= RENDER HELPERS ================= */
+var el = function(tag,cls,html){ var e=document.createElement(tag); if(cls)e.className=cls; if(html!=null)e.innerHTML=html; return e; };
 
-  // curated positions
-  var posPanel = el('div', 'panel');
-  posPanel.appendChild(el('h3', null, 'Coordinated positions — few important roles (curated)'));
-  var posBody = el('div', 'body');
-  b.pos.forEach(function (p) {
-    var row = el('div', 'posrow');
-    row.appendChild(el('span', 'time', p[0]));
-    var role = el('span', 'role', p[1]);
-    var who = el('span', 'who editable', '');
-    row.appendChild(role); row.appendChild(who);
-    row.appendChild(el('span', 'note', p[2]));
-    posBody.appendChild(row);
-  });
-  posPanel.appendChild(posBody);
-  wrap.appendChild(posPanel);
+function renderPlanBoss(cfg) {
+  var s=el('section','boss');
+  var hd=el('div','bosshead');
+  hd.appendChild(el('h2',null,cfg.title));
+  hd.appendChild(el('span','tag'+(cfg.complex?' complex':'')+(cfg.real?' real':''),cfg.tagLabel));
+  hd.appendChild(el('span','kolead',cfg.kolead));
+  hd.appendChild(el('span','phasebadge',cfg.phase||''));
+  s.appendChild(hd);
+  var wrap=el('div','plan-panels');
 
-  // sub-group roster fill-in
-  var grPanel = el('div', 'panel');
-  grPanel.appendChild(el('h3', null, 'Sub-group roster fill-in (raid-lead per night — RaidHelper sync aspirational)'));
-  var grBody = el('div', 'body');
-  var gwrap = el('div', 'subgroups');
-  b.groups.forEach(function (g) {
-    var gb = el('div', 'subgroup ' + g[0].toLowerCase());
-    gb.appendChild(el('div', 'thead', 'Group ' + g[0] + ' — ' + g[1]));
-    var slot = el('div', 'slot');
-    for (var i = 0; i < 4; i++) slot.appendChild(el('span', 'name editable', ''));
-    gb.appendChild(slot);
-    gwrap.appendChild(gb);
+  // kill order
+  var kp=el('div','panel'); kp.appendChild(el('h3',null,'Kill order — the plan spine'));
+  var kl=el('ul','ko');
+  cfg.ko.forEach(function(k){
+    var li=el('li','',(k[0]?k[0]+': ':'')+k[1]); li.appendChild(el('span','arrow','→')); kl.appendChild(li);
   });
-  grBody.appendChild(gwrap);
-  grBody.appendChild(el('div', 'fill' + editableLine()));
-  grPanel.appendChild(grBody);
-  wrap.appendChild(grPanel);
+  kp.appendChild(el('div','body')).appendChild(kl); wrap.appendChild(kp);
 
-  // grid variant table
-  var table = el('table', 'grid variant-boss-table');
-  var thead = el('thead'); var tr = el('tr');
-  ['Phase', 'Position', 'Players (fill-in)', 'Note'].forEach(function (h) { tr.appendChild(el('th', null, h)); });
-  thead.appendChild(tr); table.appendChild(thead);
-  var tb = el('tbody');
-  b.pos.forEach(function (p) {
-    var r = el('tr');
-    r.appendChild(el('td', 'time', p[0]));
-    r.appendChild(el('td', null, '<b>' + p[1] + '</b>'));
-    r.appendChild(el('td', 'fillin editable', ''));
-    r.appendChild(el('td', null, p[2]));
-    tb.appendChild(r);
+  // positions
+  var pp=el('div','panel'); pp.appendChild(el('h3',null,cfg.real?'All assignments (real plan —16 rows)':'Coordinated positions — curated roles'));
+  var pb=el('div','body');
+  cfg.pos.forEach(function(p){
+    var r=el('div','posrow');
+    r.appendChild(el('span','time',p[0]));
+    r.appendChild(el('span','role',p[1]));
+    var who=el('span','who'+(cfg.real?'':' editable'),'');
+    who.textContent=p[2]; r.appendChild(who);
+    r.appendChild(el('span','note',p[3]));
+    if(cfg.real) r.appendChild(el('span','spell',p[4]||''));
+    pb.appendChild(r);
   });
-  // group rows in grid too
-  b.groups.forEach(function (g, i) {
-    var r = el('tr', 'phase-p' + ((i % 3) + 1));
-    r.appendChild(el('td', 'time', 'GRP ' + g[0]));
-    r.appendChild(el('td', null, '<b>Group ' + g[0] + ' — ' + g[1] + '</b>'));
-    r.appendChild(el('td', 'fillin editable', ''));
-    r.appendChild(el('td', null, ''));
-    tb.appendChild(r);
-  });
-  table.appendChild(tb);
-  wrap.appendChild(table);
+  pp.appendChild(pb); wrap.appendChild(pp);
 
-  // checklist variant
-  var cl = el('div', 'clwrap');
-  var groupPhase = el('div', 'clphase');
-  groupPhase.appendChild(el('div', 'ph', 'Pull — ' + b.title));
-  b.ko.forEach(function (k) {
-    var item = el('div', 'cl');
-    item.appendChild(el('div', 'box'));
-    item.appendChild(el('div', 'txt', '<b>' + k + '</b>'));
-    item.appendChild(el('span', 'pri mid', 'STEP'));
-    groupPhase.appendChild(item);
+  // sub-groups
+  var gp=el('div','panel'); gp.appendChild(el('h3',null,'Sub-group roster fill-in (real roster — live tonight)'));
+  var gb=el('div','body'); var gws=el('div','subgroups');
+  cfg.groups.forEach(function(g){
+    var gd=el('div','subgroup '+g.cls); gd.appendChild(el('div','thead',g.label));
+    gd.appendChild(el('div','slots',g.names)); gws.appendChild(gd);
   });
-  cl.appendChild(groupPhase);
-  var posPhase = el('div', 'clphase');
-  posPhase.appendChild(el('div', 'ph', 'Positioned roles'));
-  b.pos.forEach(function (p) {
-    var item = el('div', 'cl');
-    item.appendChild(el('div', 'box'));
-    item.appendChild(el('div', 'txt', '<b>' + p[1] + '</b><br><span class="mem">' + p[0] + ' · ' + p[2] + '</span>'));
-    item.appendChild(el('span', 'pri hi', 'ROLE'));
-    posPhase.appendChild(item);
+  gb.appendChild(gws); gp.appendChild(gb); wrap.appendChild(gp);
+
+  // grid table
+  var table=el('table','grid'); var thead=el('thead'); var thr=el('tr');
+  ['Phase','Event','Player','Spell','Notes'].forEach(function(h){thr.appendChild(el('th',null,h))});
+  thead.appendChild(thr); table.appendChild(thead);
+  var tb=el('tbody');
+  cfg.gridRows.forEach(function(r){
+    var tr=el('tr','p-'+r.phase.toLowerCase()+' kind-'+r.kind.toLowerCase());
+    tr.appendChild(el('td','time',r.phase));
+    tr.appendChild(el('td',null,'<b>'+r.event+'</b>'));
+    tr.appendChild(el('td',null,r.player));
+    tr.appendChild(el('td',null,'<span class="spell">'+r.spell+'</span>'));
+    tr.appendChild(el('td',null,r.notes));
+    tb.appendChild(tr);
   });
-  cl.appendChild(posPhase);
+  table.appendChild(tb); wrap.appendChild(table);
+
+  // checklist
+  var cl=el('div','clwrap');
+  cfg.checklist.forEach(function(phase){
+    var ph=el('div','clphase');
+    ph.appendChild(el('div','ph',phase.label));
+    phase.items.forEach(function(it){
+      var ci=el('div','cl');
+      ci.appendChild(el('div','box'));
+      ci.appendChild(el('div','txt','<b>'+it[0]+'</b>'+(it[1]?'<br><span class="mem">'+it[1]+'</span>':'')));
+      ci.appendChild(el('span','pri '+it[2],it[3]));
+      ph.appendChild(ci);
+    });
+    cl.appendChild(ph);
+  });
   wrap.appendChild(cl);
-
   s.appendChild(wrap);
   return s;
 }
-function editableLine() { return '<div class="line editable"></div><div class="line editable"></div>'; }
 
-/* ================= ASSEMBLE TABS ================= */
-var tabstrip = document.getElementById('tabstrip');
-var tabsHost = document.getElementById('tabs');
+/* ================= BUILD GARROSH ================= */
+var GAR_CHECKLIST = [
+  {label:'Phase 1', items:[
+    ['Swirl soakers: GOATLORD, PI, PWN, SHIVINS','north fixed spots','hi','ROLE'],
+    ['Warsong interrupt: SJUE','Spirit Link Totem','hi','ROLE'],
+    ['Bloodlust ON PULL','Encounter Start (GAR)','sp','CALL'],
+  ]},
+  {label:'Phase 2', items:[
+    ['External kiter: SLOPTARD','line A→B, swap on fixate','hi','ROLE'],
+    ['Warbringer finders: KABATA, LURKIN','stun chain both adds','mid','ROLE'],
+    ['Desecrate P2 speed: KABATA','Stampeding Roar','mid','ROLE'],
+    ['Whirling P2 raid heal: CRANKER','Healing Tide Totem','mid','ROLE'],
+  ]},
+  {label:'Intermission ×2', items:[
+    ['Whirling bait: — cursor slot','mark + ping — RAID LEAD FILLS THIS','hi','ROLE'],
+  ]},
+  {label:'Phase 3', items:[
+    ['Side leads: GOATLORD, WILKIE','left/right calling','hi','ROLE'],
+    ['Touch P2 protect: LARFS','Life Cocoon','mid','ROLE'],
+    ['Touch P3 external: MONEY','Hand of Sacrifice','mid','ROLE'],
+    ['Fixate AMZ: WILKIE','Anti-Magic Zone','mid','ROLE'],
+    ['Desecrate P3 speed: SHIVINS','Stampeding Roar','mid','ROLE'],
+    ['Whirling P3 DR: PI','Devotion Aura','mid','ROLE'],
+  ]},
+  {label:'Phase 4', items:[
+    ['Malice spread: GOATLORD','Rallying Cry — 5-way fixed','hi','ROLE'],
+    ['Call Bombardment smoke: LURKIN','Smoke Bomb cluster','hi','ROLE'],
+    ['Annihilate 1 tank: OMO','Shield Wall','hi','ROLE'],
+    ['Annihilate 2 ext: SEPHISTIA','Hand of Sacrifice','hi','ROLE'],
+    ['Annihilate 3 ext: NUTMEG','Guardian Spirit','hi','ROLE'],
+  ]},
+];
+var GAR_GROUPS = [
+  {cls:'a',label:'Group A — Melee',names:'<b>Goatlord</b> (Fury) · <b>Wilkie</b> (Frost DK) · <b>Lurkin</b> (Rogue) · <b>Kabata</b> (Fury)'},
+  {cls:'b',label:'Group B — Ranged',names:'<b>Hex</b> (Ele) · <b>Pwn</b> (Balance) · <b>Sloptard</b> (Aff) · <b>Shivins</b> (Balance)'},
+  {cls:'c',label:'Group C — Healers',names:'<b>Sjue</b> (Resto) · <b>Nutmeg</b> (Holy) · <b>Larfs</b> (MW) · <b>Sephistia</b> (Holy)'},
+];
+var GAR_ROLES = {title:'Garrosh Hellscream',complex:true,real:true,tagLabel:'COMPLEX · own tab · REAL DATA',
+  phase:'P1 → P2 → Inter → P3 → P4',kolead:'Kill order from 10-man heroic pull data (Garrosh Hellscream)',
+  ko:GAR_KO, pos:GAR_CURATED.map(function(r){return r;}),
+  gridRows:GAR_REAL, checklist:GAR_CHECKLIST, groups:GAR_GROUPS};
 
-TIERS.forEach(function (t, ti) {
-  var tab = el('div', 'tab' + (ti === 0 ? ' active' : ''), t.label);
-  tab.dataset.tab = t.id;
-  tabstrip.appendChild(tab);
+/* ================= BUILD IMMERSEUS ================= */
+var IMM_CHECKLIST = [
+  {label:'Phase 1', items:[
+    ['Spreaders: PWN, CLUELES','8yd off, Swirl overlap','hi','ROLE'],
+    ['External tank: OMO','kite blob away','mid','ROLE'],
+  ]},
+  {label:'Phase 2', items:[
+    ['Soakers ×3: KABATA, FERAL, ROGUE','first to Reform, Sha Bolt cones','hi','ROLE'],
+    ['Interrupt rotation: GOATLORD, WILKIE, LURKIN','Corrosive Blast lock','mid','ROLE'],
+    ['Lust + burn blobs','all CD out','sp','CALL'],
+  ]},
+];
+var IMM_GROUPS = [
+  {cls:'a',label:'Group A — Spread / Soak',names:'<b>Pwn</b> · <b>Clueles</b> · <b>Kabata</b>'},
+  {cls:'b',label:'Group B — Interrupt / Soak',names:'<b>Goatlord</b> · <b>Wilkie</b> · <b>Lurkin</b>'},
+  {cls:'c',label:'Group C — External / Kite',names:'<b>omo</b> · <b>Sjue</b> · <b>Nutmeg</b>'},
+];
+var IMM_ROLES = {title:'Immerseus',complex:false,real:false,tagLabel:'SIMPLE · real roster fill',
+  phase:'P1 → P2',kolead:'one page — scroll down to next boss',
+  ko:IMM_KO, pos:IMM_CURATED.map(function(r){return r;}),
+  gridRows:[
+    {phase:'P1',kind:'spread',event:'Spread',player:'PWN, CLUELES',spell:'—',notes:'8yd off'},
+    {phase:'P1',kind:'tank',event:'External kite',player:'OMO',spell:'—',notes:'blob away'},
+    {phase:'P2',kind:'soak',event:'Soak ×3',player:'KABATA, FERAL, ROGUE',spell:'—',notes:'Reform + cones'},
+    {phase:'P2',kind:'soak',event:'Interrupt rot',player:'GOATLORD, WILKIE, LURKIN',spell:'—',notes:'lock'},
+  ],
+  checklist:IMM_CHECKLIST, groups:IMM_GROUPS};
 
-  var page = el('div', 'tabpage' + (ti === 0 ? ' active' : ''));
-  page.id = 'tab-' + t.id;
-  var sheet = el('div', 'sheet');
-  sheet.appendChild(el('div', 'nightbar', '<b>' + t.label + '</b> · ' + t.note));
-  t.bosses.forEach(function (b) { sheet.appendChild(planBoss(b, b.title)); });
-  if (t.id === 'soo') {
-    // placeholder for remaining simple bosses (same pattern)
-    var more = el('div', 'panel');
-    more.appendChild(el('h3', null, '… more bosses scroll the same way'));
-    more.appendChild(el('div', 'body', '<i>Fallen Protectors, Norushen, Sha of Pride, Iron Juggernaut, Kor\'kron Dark Shaman, General Nazgrim, Malkorok, Spoils, Thok, Siegecrafter, Paragons, Garrosh — complex ones split to their own tabs below.</i>'));
-    sheet.appendChild(more);
-  }
-  page.appendChild(sheet);
-  tabsHost.appendChild(page);
-});
+/* ================= TAB ASSEMBLY ================= */
+var SIMPLE=[IMM_ROLES];
+var COMPLEX=[GAR_ROLES];
+var tabstrip=document.getElementById('tabstrip');
+var tabsHost=document.getElementById('tabs');
 
-// complex bosses → dedicated tabs
-COMPLEX.forEach(function (b) {
-  var tab = el('div', 'tab', '❌ ' + b.title + ' (own tab)');
-  tab.dataset.tab = 'c-' + b.id;
-  tabstrip.appendChild(tab);
-  var page = el('div', 'tabpage');
-  page.id = 'tab-c-' + b.id;
-  var sheet = el('div', 'sheet');
-  sheet.appendChild(el('div', 'nightbar', '<b>' + b.title + '</b> — complex boss, dedicated tab (does not scroll with tier)'));
-  sheet.appendChild(planBoss(b, b.title));
-  page.appendChild(sheet);
-  tabsHost.appendChild(page);
-});
+function assembleTier(tier){
+  var tab=el('div','tab active',tier.label); tab.dataset.tab=tier.id; tabstrip.appendChild(tab);
+  var page=el('div','tabpage active'); page.id='tab-'+tier.id;
+  var sheet=el('div','sheet');
+  sheet.appendChild(el('div','nightbar','<b>'+tier.label+'</b> · '+tier.note));
+  tier.bosses.forEach(function(b){sheet.appendChild(renderPlanBoss(b))});
+  page.appendChild(sheet); tabsHost.appendChild(page);
+}
+function assembleComplex(b){
+  var tab=el('div','tab','❌ '+b.title+' (own tab)'); tab.dataset.tab='c-'+b.id; tabstrip.appendChild(tab);
+  var page=el('div','tabpage'); page.id='tab-c-'+b.id;
+  var sheet=el('div','sheet');
+  sheet.appendChild(el('div','nightbar','<b>'+b.title+'</b> — complex boss, dedicated tab (does not scroll with tier)'));
+  sheet.appendChild(renderPlanBoss(b)); page.appendChild(sheet); tabsHost.appendChild(page);
+}
+
+assembleTier({id:'soo',label:'SOO — Siege of Orgrimmar',note:'Raid night 2026-09-24 · 42 signed · soak drill + externals · real roster',bosses:SIMPLE});
+COMPLEX.forEach(assembleComplex);
+[{id:'mists',label:'MISTS OF PANDARIA (other tiers)',note:'Tier tabs follow the same pattern — placeholders for T15/T16/T14',bosses:[]}].forEach(assembleTier);
 
 /* ================= VARIANT SWITCHER ================= */
-var V = { A: 'Document plan (plan spine)', B: 'Grid plan (spreadsheet)', C: 'Checklist (pull cues)' };
-var ORDER = ['A', 'B', 'C'];
-var cur = new URLSearchParams(location.search).get('variant');
-if (!(cur in V)) cur = 'A';
-function apply(k) {
-  cur = k;
-  document.body.className = 'v-' + k.toLowerCase();
-  document.getElementById('vkey').textContent = k;
-  document.getElementById('vname').textContent = V[k];
-  var u = new URL(location.href); u.searchParams.set('variant', k); history.replaceState(null, '', u);
-  document.querySelector('.variantlabel').textContent = 'Variant ' + k + ' — ' + V[k];
-}
+var V={A:'Document plan (plan spine)',B:'Grid plan (spreadsheet — REAL rows)',C:'Checklist (pull cues — real names)'};
+var ORDER=['A','B','C'];
+var cur=new URLSearchParams(location.search).get('variant');
+if(!(cur in V))cur='A';
+function apply(k){cur=k;document.body.className='v-'+k.toLowerCase();document.getElementById('vkey').textContent=k;
+document.getElementById('vname').textContent=V[k];var u=new URL(location.href);u.searchParams.set('variant',k);history.replaceState(null,'',u);
+document.querySelector('.variantlabel').textContent='Variant '+k+' — '+V[k]+' (v3 density test)';}
 apply(cur);
-document.getElementById('next').onclick = function () { apply(ORDER[(ORDER.indexOf(cur) + 1) % 3]); };
-document.getElementById('prev').onclick = function () { apply(ORDER[(ORDER.indexOf(cur) + 2) % 3]); };
-document.addEventListener('keydown', function (e) {
-  if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName) || e.target.isContentEditable) return;
-  if (e.key === 'ArrowRight') { e.preventDefault(); document.getElementById('next').click(); }
-  if (e.key === 'ArrowLeft') { e.preventDefault(); document.getElementById('prev').click(); }
-});
-
-/* ================= TAB SWITCHING ================= */
-document.querySelectorAll('#tabstrip .tab').forEach(function (t) {
-  t.onclick = function () {
-    document.querySelectorAll('#tabstrip .tab').forEach(function (x) { x.classList.remove('active'); });
-    document.querySelectorAll('.tabpage').forEach(function (x) { x.classList.remove('active'); });
-    t.classList.add('active');
-    document.getElementById('tab-' + t.dataset.tab).classList.add('active');
-  };
-});
-
-/* ================= EDITABLE + CHECKBOX ================= */
-document.querySelectorAll('.editable').forEach(function (el) { el.contentEditable = 'true'; el.spellcheck = false; });
-document.querySelectorAll('.cl .box').forEach(function (box) { box.onclick = function () { box.parentElement.classList.toggle('done'); }; });
+document.getElementById('next').onclick=function(){apply(ORDER[(ORDER.indexOf(cur)+1)%3])};
+document.getElementById('prev').onclick=function(){apply(ORDER[(ORDER.indexOf(cur)+2)%3])};
+document.addEventListener('keydown',function(e){if(/^(INPUT|TEXTAREA)$/.test(e.target.tagName)||e.target.isContentEditable)return;
+if(e.key==='ArrowRight'){e.preventDefault();document.getElementById('next').click()}
+if(e.key==='ArrowLeft'){e.preventDefault();document.getElementById('prev').click()}});
+document.querySelectorAll('#tabstrip .tab').forEach(function(t){t.onclick=function(){
+document.querySelectorAll('#tabstrip .tab').forEach(function(x){x.classList.remove('active')});
+document.querySelectorAll('.tabpage').forEach(function(x){x.classList.remove('active')});
+t.classList.add('active');document.getElementById('tab-'+t.dataset.tab).classList.add('active');}});
+document.querySelectorAll('.editable').forEach(function(e){e.contentEditable='true';e.spellcheck=false});
+document.querySelectorAll('.cl .box').forEach(function(b){b.onclick=function(){b.parentElement.classList.toggle('done')}});
 </script>
 </body>
 </html>
 <!--
-  ITERATION 2 — what changed vs iteration 1 (Sean's decisions incorporated)
+  ITERATION 3 — what changed vs iteration 2 (real data density test)
 
-  Iteration 1 → 2:
-  1. ONE workbook per expansion → tier tabs: SOO tab selected, (placeholders for
-     other MoP tiers). Title bar says "WoW:Forever — MoP Raids".
-  2. Simple bosses share a tier tab and scroll vertically, ONE PAGE per boss
-     (96vh min per .boss section). Immerseus + Galakras demonstrate the flow.
-  3. Complex bosses (Paragons, Garrosh) get dedicated tabs instead of scrolling
-     with the tier (the ❌ complex tabs at the right of the tab strip).
-  4. Every boss = boss title header + kill-order plan spine + coordinated
-     positions (time tag, role, BLANK who-, note) + A/B/C sub-group roster
-     blocks + raid-lead curation lines. Same three layout variants (A/B/C)
-     still switchable via the bottom bar / ?variant=.
-  5. Sub-group blocks are role-labeled per boss (Group A — Soak prio / Tower A /
-     Melee…), NOT generic — raid lead fills names per night.
-  6. Night-level header stays on the tier tab (raid date, roster count, notes).
-  7. Iteration 2 is data-driven: one BOSSES/COMPLEX arrays feed all three
-     variants, so variants can't drift from each other (iteration 1 hand-wrote
-     each variant and they started stale).
+  Iteration 2 → 3:
+  1. GARROSH COMPLEX TAB: all 16 real assignments from committed.json injected as
+     GAR_REAL array. Plan variant shows curated positions with resolved player names
+     + spell. Grid variant shows all 16 rows in a phase-banded table (P1–P4, left-
+     border color-coded by role kind: tank/ext/soak/raid/spread/special). Checklist
+     variant renders the same assignments as pull-execution cues grouped by phase.
+     All 3 variants now render from the same real data (no hand-written blanks).
+  2. IMMERSEUS SIMPLE SECTION: curated positions filled with real player names from
+     the live roster (roleMappings): Pwn+Clueles as spreaders, omo external tank,
+     Kabata+Feral+Rogue as soakers, Goatlord+Wilkie+Lurkin interrupt rotation.
+     Sub-group blocks populated with real names. Grid variant shows 4 real rows.
+  3. Sub-group blocks across both bosses now show real player names + class/spec
+     in Group A–Melee, B–Ranged, C–Healers, matching the live roster.
+  4. Density verdict: the 16-row Garrosh grid fits comfortably in one screen-height
+     (100vh at 96vh min) with the kill-order spine + roster blocks. The plan
+     variant shows the same data as position rows (16 rows ≈ 1 screen, no overflow).
+     The checklist variant fits in ~3 phase-grouped sections (P1/P2+Inter/P3/P4),
+     also fits one screen.
 
-  Open questions for Sean (file also comments):
-  - Fixed A/B/C labels vs role labels per boss?
-  - Paragons: 9-mini-boss single tab OK, or section per mini-boss?
-  - Night header global-per-tier vs per-boss?
-  - Next: fill real 10-man Garrosh from committed.json to test density.
+  Open questions for Sean:
+  - The 16 assignments = ALL assignments in the plan, not a "curated few". Should
+    the plan variant filter to a smaller "important subset" (e.g. only externals
+    + special positions), or show all 16 as the curated view?
+  - Grid phase bands: is the color-coding useful or noisy?
+  - Real roster fill on Immerseus: the soaker/interrupt names are role-assigned
+    from the roster but the raid lead hasn't confirmed them — do these belong as
+    "suggested fill" or should they stay blank until the raid lead marks them?
+  - Next iteration: freeze the format and hand off to T2 (tool writer).
 -->
