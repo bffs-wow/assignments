@@ -29,6 +29,7 @@ export interface Handlers {
   discover: (opts: CliOptions) => void | Promise<void>;
   raidersList: (opts: CliOptions) => void | Promise<void>;
   raidersAdd: (opts: CliOptions) => void | Promise<void>;
+  improve: (opts: CliOptions) => void | Promise<void>;
 }
 
 // Strict integer coercion: rejects "1.5" and "abc" outright instead of letting
@@ -173,6 +174,19 @@ export function createProgram(handlers: Handlers): Command {
     .option('--spec <spec>', 'Character spec (optional)')
     .addOption(stateOption())
     .action((opts) => handlers.raidersAdd(opts));
+
+  program
+    .command('improve')
+    .description('Score snapshots against Forever standards/policy and publish Roster + Fix list to Google Sheets (or --dry-run JSON/CSV)')
+    .option('-r, --report <code|night>', 'Filter snapshots by WCL report code or raid night (YYYY-MM-DD)')
+    .option('-n, --night <YYYY-MM-DD>', 'Explicit raid night filter (YYYY-MM-DD)')
+    .option('-c, --context <name>', 'Policy context (baseline | progression)', 'baseline')
+    .option('--dry-run', 'Skip Google Sheets write and output local JSON/CSV preview')
+    .addOption(new Option('--format <fmt>', 'Preview format for --dry-run (json | csv | both)').choices(['json', 'csv', 'both']).default('both'))
+    .option('--roster-tab <name>', 'Target Google Sheet tab for the officer roster roll-up', 'Roster')
+    .option('--fix-list-tab <name>', 'Target Google Sheet tab for the per-raider fix list', 'Fix list')
+    .addOption(stateOption())
+    .action((opts) => handlers.improve(opts));
 
   return program;
 }

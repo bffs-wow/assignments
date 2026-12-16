@@ -38,6 +38,7 @@ function makeHandlers(): { handlers: Handlers; calls: any[] } {
     discover: (opts) => { calls.push(['discover', opts]); },
     raidersList: (opts) => { calls.push(['raidersList', opts]); },
     raidersAdd: (opts) => { calls.push(['raidersAdd', opts]); },
+    improve: (opts) => { calls.push(['improve', opts]); },
   };
   return { handlers, calls };
 }

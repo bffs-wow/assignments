@@ -19,6 +19,9 @@ export const ARTIFACTS = {
   tsv: 'assignments.tsv',
   raiders: 'raiders.json',
   discovery: 'discovery.json',
+  improvementReport: 'improvement-report.json',
+  rosterCsv: 'roster.csv',
+  fixListCsv: 'fix-list.csv',
 } as const;
 
 export class StateError extends Error {

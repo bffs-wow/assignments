@@ -24,6 +24,13 @@ import { AssignmentRefiner } from './agents/assignment-refiner.ts';
 import { WCLExplorer } from './agents/wcl-explorer.ts';
 import { discoverReports } from './performance/discovery.ts';
 import { addRaider, listRaiders } from './performance/raiders.ts';
+import { readLatestSnapshots } from './performance/snapshot-store.ts';
+import { scoreSnapshots } from './performance/scoring.ts';
+import {
+  ReviewSheetWriter,
+  writeDryRunArtifacts,
+} from './performance/review-sheet-writer.ts';
+import type { DryRunFormat } from './performance/review-sheet-writer.ts';
 import { ARTIFACTS, artifactPath } from './state.ts';
 
 // ---------------------------------------------------------------------------
@@ -348,6 +355,70 @@ const handlers: Handlers = {
       const verb = added ? 'Added' : 'Updated';
       console.log(`${verb} raider ${raider.name} (${raider.id}); total ${raiders.length} in ${artifactPath(dir, ARTIFACTS.raiders)}`);
     } catch (e) { console.error('raiders add failed:', errMsg(e)); process.exitCode = 1; }
+  },
+  improve: async (opts: CliOptions) => {
+    try {
+      const dir = resolveState(opts.state);
+      const filter: { raidNight?: string; reportCode?: string } = {};
+      if (opts.night) {
+        filter.raidNight = String(opts.night).trim();
+      } else if (opts.report) {
+        const raw = String(opts.report).trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) filter.raidNight = raw;
+        else filter.reportCode = raw;
+      }
+
+      const snapshots = readLatestSnapshots(dir, filter);
+      if (snapshots.length === 0) {
+        const scope = filter.raidNight
+          ? `night ${filter.raidNight}`
+          : filter.reportCode
+            ? `report ${filter.reportCode}`
+            : dir;
+        throw new Error(`no snapshots found for ${scope} — run extraction first`);
+      }
+
+      const report = scoreSnapshots(snapshots, {
+        policyContext: opts.context ?? 'baseline',
+      });
+
+      for (const w of report.warnings) console.warn(`[improve] WARNING: ${w}`);
+
+      const format = (opts.format ?? 'both') as DryRunFormat;
+      const preview = writeDryRunArtifacts(dir, report, format);
+
+      const hardTotal = report.fixList.filter(p => p.severity === 'HARD').length;
+      const softTotal = report.fixList.filter(p => p.severity === 'SOFT').length;
+      console.log(
+        `Scored ${report.raiders.length} raider(s) across ${report.snapshotCount} snapshot(s) ` +
+        `[standards v${report.standardsVersion}, policy v${report.policyVersion}/${report.policyContext}]: ` +
+        `${hardTotal} HARD flag(s), ${softTotal} SOFT point(s).`,
+      );
+      if (preview.jsonPath) console.log(`  -> ${preview.jsonPath}`);
+      if (preview.rosterCsvPath) console.log(`  -> ${preview.rosterCsvPath}`);
+      if (preview.fixListCsvPath) console.log(`  -> ${preview.fixListCsvPath}`);
+
+      if (opts.dryRun) {
+        if (format === 'json') {
+          console.log(JSON.stringify(report, null, 2));
+        } else {
+          console.log('\n--- Roster (CSV) ---');
+          console.log(preview.rosterCsv.trimEnd());
+          console.log('\n--- Fix list (CSV) ---');
+          console.log(preview.fixListCsv.trimEnd());
+        }
+        return;
+      }
+
+      const writer = new ReviewSheetWriter({
+        rosterTab: opts.rosterTab,
+        fixListTab: opts.fixListTab,
+      });
+      const pushRes = await writer.push(report);
+      if (!pushRes.ok && !pushRes.skipped) {
+        console.warn('[improve] Google Sheets push failed — local JSON/CSV artifacts remain available above.');
+      }
+    } catch (e) { console.error('improve failed:', errMsg(e)); process.exitCode = 1; }
   },
 };
 
