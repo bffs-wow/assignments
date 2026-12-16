@@ -203,3 +203,53 @@ test('B1: getTab without tabTitle or GOOGLE_SHEET_TAB throws MISSING_SHEET', asy
   await assert.rejects(() => svc.getTab(), (err: unknown) =>
     err instanceof GoogleSheetsError && err.code === 'MISSING_SHEET' && /GOOGLE_SHEET_TAB/.test(err.message));
 });
+
+test('T18: getWorkbookTabs, isTabEmpty, and batchUpdate route through SheetsAdapter', async () => {
+  const seenBatches: Array<{ path: string; body: Record<string, unknown> }> = [];
+  let valuesResp: unknown[][] | undefined = [];
+  const adapter = stubAdapter({
+    async request(reqPath, token) {
+      assert.equal(token, 'at-1');
+      if (reqPath.includes('fields=properties(title),sheets.properties')) {
+        return {
+          properties: { title: 'Raider Review Workbook' },
+          sheets: [
+            { properties: { title: 'Sheet1', sheetId: 0, index: 0, gridProperties: { rowCount: 1000, columnCount: 26 } } },
+            { properties: { title: 'Roster', sheetId: 42, index: 1, gridProperties: { rowCount: 200, columnCount: 10 } } },
+          ],
+        };
+      }
+      if (/\/values\//.test(reqPath)) {
+        return valuesResp ? { values: valuesResp } : {};
+      }
+      throw new Error(`unexpected request path: ${reqPath}`);
+    },
+    async batchUpdate(reqPath, token, body) {
+      assert.equal(token, 'at-1');
+      seenBatches.push({ path: reqPath, body });
+      return { spreadsheetId: WORKBOOK, replies: [{}] };
+    },
+  });
+
+  const svc = makeService(adapter);
+  assert.equal(svc.hasBatchUpdate, true);
+
+  const wb = await svc.getWorkbookTabs();
+  assert.equal(wb.workbookTitle, 'Raider Review Workbook');
+  assert.deepStrictEqual(wb.tabs.map(t => ({ title: t.title, sheetId: t.sheetId, index: t.index })), [
+    { title: 'Sheet1', sheetId: 0, index: 0 },
+    { title: 'Roster', sheetId: 42, index: 1 },
+  ]);
+
+  valuesResp = undefined;
+  assert.equal(await svc.isTabEmpty('Sheet1'), true);
+  valuesResp = [['  ', '']];
+  assert.equal(await svc.isTabEmpty('Sheet1'), true);
+  valuesResp = [['Keep']];
+  assert.equal(await svc.isTabEmpty('Sheet1'), false);
+
+  const resp = await svc.batchUpdate(`/v4/spreadsheets/${WORKBOOK}:batchUpdate`, { requests: [{ deleteSheet: { sheetId: 0 } }] });
+  assert.equal(resp.spreadsheetId, WORKBOOK);
+  assert.equal(seenBatches.length, 1);
+  assert.equal(seenBatches[0].path, `/v4/spreadsheets/${WORKBOOK}:batchUpdate`);
+});

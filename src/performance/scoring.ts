@@ -78,6 +78,35 @@ export interface ImprovementPoint {
   whatToDo: string;
   /** Supporting encounter/slot/numeric context. */
   detail?: string;
+  /** Primary WCL report code where this improvement point occurred. */
+  reportCode?: string;
+  /** All distinct WCL report codes where this improvement point occurred. */
+  reportCodes?: string[];
+}
+
+export interface ReportMetaInput {
+  title?: string | null;
+  zoneName?: string | null;
+}
+
+export interface ReportSummaryEntry {
+  reportCode: string;
+  raidNights: string[];
+  title: string | null;
+  zoneName: string | null;
+  encounters: string[];
+  kills: number;
+  wipes: number;
+  raiderCount: number;
+}
+
+export interface BossCoverageEntry {
+  raidNight: string;
+  encounterId: number;
+  encounterName: string;
+  reportCodes: string[];
+  splits: number;
+  kills: number;
 }
 
 export interface RaiderAttendanceInput {
@@ -137,12 +166,16 @@ export interface ScoreSnapshotsOptions {
   debuffUptimeChecks?: TrackedDebuffUptimeCheck[];
   /** Optional guild raider eligibility filter (T16 / Issue #94). When omitted/null, all snapshot raiders are eligible. */
   eligibility?: RaiderEligibilityConfig | null;
+  /** Optional report metadata keyed by reportCode (e.g., from discovery.json) for Summary tab titles/zones. */
+  reportMeta?: Record<string, ReportMetaInput>;
   /** Reference date for `checkStandardsFreshness` (defaults to `new Date()`). */
   now?: Date | string;
 }
 
 export interface RaiderScorecard {
   raiderName: string;
+  /** WCL character ID when observed in snapshots (used for character hyperlinks). */
+  characterId: number | null;
   className: string;
   specName: string | null;
   classSpec: string;
@@ -178,6 +211,10 @@ export interface ImprovementReport {
   warnings: string[];
   raidNights: string[];
   reportCodes: string[];
+  /** Per-report summary metadata (nights, title/zone, bosses, kills/wipes, raider count). */
+  reports: ReportSummaryEntry[];
+  /** Per-(raidNight, boss) coverage summary across splits. */
+  bosses: BossCoverageEntry[];
   snapshotCount: number;
   raiders: RaiderScorecard[];
   fixList: ImprovementPoint[];
@@ -511,6 +548,7 @@ export function scoreSnapshots(
       continue;
     }
 
+    const raiderReportCodes = [...new Set(raiderSnaps.map(s => s.reportCode))].sort(compareAscii);
     const hardFlags: ImprovementPoint[] = [];
     const softPoints: ImprovementPoint[] = [];
     const reviewPoints: ImprovementPoint[] = [];
@@ -524,6 +562,8 @@ export function scoreSnapshots(
         severity: 'REVIEW',
         issue: 'Non-guild participant (personal-log only)',
         whatToDo: `Confirm whether ${raiderName} is a guild member (add via \`raiders add\`) or a pug; included only because --include-pugs is set`,
+        reportCode: raiderReportCodes[0],
+        reportCodes: raiderReportCodes,
       });
     }
 
@@ -536,6 +576,8 @@ export function scoreSnapshots(
         severity: 'REVIEW',
         issue: `Unrecognized spec (${lookup.reason})`,
         whatToDo: `Verify class/spec mapping for ${raiderName}; scored against ${fallback ? `${fallback.role} role baseline` : 'no baseline'} with 0 spec penalty`,
+        reportCode: raiderReportCodes[0],
+        reportCodes: raiderReportCodes,
       });
     }
 
@@ -545,6 +587,7 @@ export function scoreSnapshots(
 
     // 1a. Missing required core-slot enchants (deduped by GearSlot)
     const missingSlotEncounters = new Map<GearSlot, string[]>();
+    const missingSlotReports = new Map<GearSlot, Set<string>>();
     for (const snap of raiderSnaps) {
       for (const gearFact of snap.facts.gear) {
         if (!gearFact.equipped) continue;
@@ -555,6 +598,9 @@ export function scoreSnapshots(
           const encs = missingSlotEncounters.get(slot) ?? [];
           if (!encs.includes(snap.encounterName)) encs.push(snap.encounterName);
           missingSlotEncounters.set(slot, encs);
+          const reps = missingSlotReports.get(slot) ?? new Set<string>();
+          reps.add(snap.reportCode);
+          missingSlotReports.set(slot, reps);
         }
       }
     }
@@ -562,6 +608,7 @@ export function scoreSnapshots(
     for (const slot of [...missingSlotEncounters.keys()].sort(compareAscii)) {
       const label = SLOT_DISPLAY_LABEL[slot];
       const encs = missingSlotEncounters.get(slot)!;
+      const codes = [...(missingSlotReports.get(slot) ?? [])].sort(compareAscii);
       hardFlags.push({
         raiderName,
         classSpec,
@@ -571,18 +618,19 @@ export function scoreSnapshots(
         issue: `No ${label} enchant`,
         whatToDo: getSlotEnchantAdvice(standards, spec, slot, ctx),
         detail: encs.join(', '),
+        reportCode: codes[0],
+        reportCodes: codes,
       });
     }
 
     // 1b. Tank missing flask (HARD G3 requirement; non-tank flask optional)
     const flaskRequired = role !== 'unknown' && isFlaskRequiredForRole(policy, role, contextName);
     if (flaskRequired) {
-      const missingFlaskEncs = raiderSnaps
-        .filter(s => s.derived.detectedFlaskAuras.length === 0)
-        .map(s => s.encounterName);
-      if (missingFlaskEncs.length > 0) {
+      const missingFlaskSnaps = raiderSnaps.filter(s => s.derived.detectedFlaskAuras.length === 0);
+      if (missingFlaskSnaps.length > 0) {
         const flaskRefs = spec ? spec.consumables.flask[ctx.consumableTier] : (fallback?.flasks ?? []);
         const examples = formatExamples(flaskRefs.length ? flaskRefs : (spec?.consumables.flask.good ?? []), 2);
+        const codes = [...new Set(missingFlaskSnaps.map(s => s.reportCode))].sort(compareAscii);
         hardFlags.push({
           raiderName,
           classSpec,
@@ -591,7 +639,9 @@ export function scoreSnapshots(
           severity: 'HARD',
           issue: 'No flask (tank)',
           whatToDo: `Use a tank flask before pull (${examples})`,
-          detail: [...new Set(missingFlaskEncs)].join(', '),
+          detail: [...new Set(missingFlaskSnaps.map(s => s.encounterName))].join(', '),
+          reportCode: codes[0],
+          reportCodes: codes,
         });
       }
     }
@@ -604,6 +654,7 @@ export function scoreSnapshots(
         const foodRefs = spec ? spec.consumables.food[ctx.consumableTier] : (fallback?.food ?? []);
         const examples = formatExamples(foodRefs, 2);
         const feastLead = ctx.consumableRequirements.feastSatisfiesFood ? 'Eat guild Feast or ' : 'Eat ';
+        const codes = [...new Set(missingFoodSnaps.map(s => s.reportCode))].sort(compareAscii);
         hardFlags.push({
           raiderName,
           classSpec,
@@ -613,6 +664,8 @@ export function scoreSnapshots(
           issue: xpOnly ? 'No food buff (XP boost only)' : 'No food buff',
           whatToDo: `${feastLead}${examples} before pull`,
           detail: [...new Set(missingFoodSnaps.map(s => s.encounterName))].join(', '),
+          reportCode: codes[0],
+          reportCodes: codes,
         });
       }
     }
@@ -625,6 +678,7 @@ export function scoreSnapshots(
         const elixirRefs = spec ? spec.consumables.elixirs[ctx.consumableTier] : (fallback?.elixirs ?? []);
         const examples = formatExamples(elixirRefs, 2);
         const minObserved = Math.min(...missingElixirSnaps.map(s => s.derived.detectedElixirAuras.length));
+        const codes = [...new Set(missingElixirSnaps.map(s => s.reportCode))].sort(compareAscii);
         hardFlags.push({
           raiderName,
           classSpec,
@@ -634,6 +688,8 @@ export function scoreSnapshots(
           issue: minElixirs > 1 ? `Missing elixirs (${minObserved}/${minElixirs})` : 'No elixir',
           whatToDo: `Pop at least ${minElixirs} role elixir(s) (${examples})`,
           detail: [...new Set(missingElixirSnaps.map(s => s.encounterName))].join(', '),
+          reportCode: codes[0],
+          reportCodes: codes,
         });
       }
     }
@@ -647,6 +703,7 @@ export function scoreSnapshots(
       if (missingWeaponBuffSnaps.length > 0) {
         const wbRefs = spec ? spec.consumables.weaponBuff[ctx.consumableTier] : (fallback?.weaponBuff ?? []);
         const examples = formatExamples(wbRefs, 2);
+        const codes = [...new Set(missingWeaponBuffSnaps.map(s => s.reportCode))].sort(compareAscii);
         hardFlags.push({
           raiderName,
           classSpec,
@@ -656,6 +713,8 @@ export function scoreSnapshots(
           issue: 'No weapon oil/stone',
           whatToDo: `Apply weapon buff before pull (${examples})`,
           detail: [...new Set(missingWeaponBuffSnaps.map(s => s.encounterName))].join(', '),
+          reportCode: codes[0],
+          reportCodes: codes,
         });
       }
     }
@@ -663,9 +722,10 @@ export function scoreSnapshots(
     // -----------------------------------------------------------------------
     // 2. Performance (SOFT fixable point): ilvl-average bracket parse vs 50% target
     // -----------------------------------------------------------------------
-    const bracketParses = raiderSnaps
-      .map(s => s.metrics.bracketPercent)
-      .filter((p): p is number => typeof p === 'number' && !Number.isNaN(p));
+    const parsedSnaps = raiderSnaps.filter(
+      s => typeof s.metrics.bracketPercent === 'number' && !Number.isNaN(s.metrics.bracketPercent),
+    );
+    const bracketParses = parsedSnaps.map(s => s.metrics.bracketPercent as number);
     const ilvlAvgParse = bracketParses.length > 0
       ? Number((bracketParses.reduce((sum, p) => sum + p, 0) / bracketParses.length).toFixed(1))
       : null;
@@ -680,6 +740,7 @@ export function scoreSnapshots(
       const sign = delta >= 0 ? `+${delta}` : `${delta}`;
       parseDisplay = `${ilvlAvgParse}% (${sign} vs ${parseTarget}%)`;
       if (ilvlAvgParse < parseTarget) {
+        const codes = [...new Set(parsedSnaps.map(s => s.reportCode))].sort(compareAscii);
         softPoints.push({
           raiderName,
           classSpec,
@@ -689,6 +750,8 @@ export function scoreSnapshots(
           issue: `ilvl-avg parse ${ilvlAvgParse}% (< ${parseTarget}% target)`,
           whatToDo: `Review rotation, cast uptime, and cooldown alignment to reach ${parseTarget}%+ ilvl-bracket parse (currently ${ilvlAvgParse}%)`,
           detail: `${bracketParses.length} parsed fight(s)`,
+          reportCode: codes[0],
+          reportCodes: codes,
         });
       }
     }
@@ -698,7 +761,9 @@ export function scoreSnapshots(
     // -----------------------------------------------------------------------
     let totalDeaths = 0;
     const deathCauses: string[] = [];
+    const deathReportCodes = new Set<string>();
     for (const snap of raiderSnaps) {
+      if (snap.metrics.deathCount > 0) deathReportCodes.add(snap.reportCode);
       totalDeaths += snap.metrics.deathCount;
       for (const d of snap.facts.deaths) {
         const cause = d.killingAbilityName
@@ -709,6 +774,7 @@ export function scoreSnapshots(
     }
     if (totalDeaths > 0) {
       const causeText = deathCauses.length > 0 ? deathCauses.join(', ') : 'raid encounter';
+      const codes = [...deathReportCodes].sort(compareAscii);
       softPoints.push({
         raiderName,
         classSpec,
@@ -718,6 +784,8 @@ export function scoreSnapshots(
         issue: `${totalDeaths} death${totalDeaths === 1 ? '' : 's'} (${causeText})`,
         whatToDo: `Avoid lethal damage from ${causeText}; pre-use defensives or Healthstone`,
         detail: `${totalDeaths} death(s) across ${raiderSnaps.length} fight(s)`,
+        reportCode: codes[0],
+        reportCodes: codes,
       });
     }
 
@@ -727,6 +795,7 @@ export function scoreSnapshots(
       let totalApps = 0;
       let matchedName = rule.name ?? (rule.abilityId ? `#${rule.abilityId}` : 'avoidable debuff');
       const matchedEncs: string[] = [];
+      const matchedCodes = new Set<string>();
       for (const snap of raiderSnaps) {
         for (const deb of snap.facts.debuffsTaken) {
           const idMatch = rule.abilityId !== undefined && deb.abilityId === rule.abilityId;
@@ -735,10 +804,12 @@ export function scoreSnapshots(
             totalApps += deb.applications;
             matchedName = deb.name;
             if (!matchedEncs.includes(snap.encounterName)) matchedEncs.push(snap.encounterName);
+            matchedCodes.add(snap.reportCode);
           }
         }
       }
       if (totalApps > maxAllowed) {
+        const codes = [...matchedCodes].sort(compareAscii);
         softPoints.push({
           raiderName,
           classSpec,
@@ -748,6 +819,8 @@ export function scoreSnapshots(
           issue: `Avoidable ${matchedName} (${totalApps}x)`,
           whatToDo: rule.advice ?? `Dodge/cleanse ${matchedName} on ${matchedEncs.join(', ')}`,
           detail: matchedEncs.join(', '),
+          reportCode: codes[0],
+          reportCodes: codes,
         });
       }
     }
@@ -764,6 +837,8 @@ export function scoreSnapshots(
           issue: `Low ${chk.debuffName} uptime (${chk.uptimePct}% < ${chk.targetPct}%)`,
           whatToDo: `Keep ${chk.debuffName} above ${chk.targetPct}% uptime${chk.encounterName ? ` on ${chk.encounterName}` : ''}`,
           detail: chk.encounterName,
+          reportCode: raiderReportCodes[0],
+          reportCodes: raiderReportCodes,
         });
       }
     }
@@ -804,6 +879,7 @@ export function scoreSnapshots(
 
     scorecards.push({
       raiderName,
+      characterId,
       className,
       specName,
       classSpec,
@@ -848,6 +924,91 @@ export function scoreSnapshots(
 
   excludedPugs.sort((a, b) => compareAscii(a.raiderName, b.raiderName));
 
+  // Build per-report & per-boss coverage summaries for the Summary tab.
+  const reportMetaMap = options.reportMeta ?? {};
+  const reportAgg = new Map<string, {
+    nights: Set<string>;
+    encounters: Set<string>;
+    fights: Map<number, boolean>;
+    raiders: Set<string>;
+  }>();
+  const bossAgg = new Map<string, {
+    raidNight: string;
+    encounterId: number;
+    encounterName: string;
+    reports: Set<string>;
+    killFights: Set<string>;
+  }>();
+
+  for (const snap of sortedSnaps) {
+    let r = reportAgg.get(snap.reportCode);
+    if (!r) {
+      r = { nights: new Set(), encounters: new Set(), fights: new Map(), raiders: new Set() };
+      reportAgg.set(snap.reportCode, r);
+    }
+    r.nights.add(snap.raidNight);
+    r.encounters.add(snap.encounterName);
+    r.fights.set(snap.fightId, snap.kill);
+    r.raiders.add(normalizeNameKey(snap.raider.name));
+
+    const bKey = `${snap.raidNight}|${snap.encounterId}|${snap.encounterName}`;
+    let b = bossAgg.get(bKey);
+    if (!b) {
+      b = {
+        raidNight: snap.raidNight,
+        encounterId: snap.encounterId,
+        encounterName: snap.encounterName,
+        reports: new Set(),
+        killFights: new Set(),
+      };
+      bossAgg.set(bKey, b);
+    }
+    b.reports.add(snap.reportCode);
+    if (snap.kill) b.killFights.add(`${snap.reportCode}#${snap.fightId}`);
+  }
+
+  const reports: ReportSummaryEntry[] = [...reportAgg.entries()]
+    .map(([code, agg]) => {
+      let kills = 0;
+      let wipes = 0;
+      for (const isKill of agg.fights.values()) {
+        if (isKill) kills += 1;
+        else wipes += 1;
+      }
+      const meta = reportMetaMap[code];
+      return {
+        reportCode: code,
+        raidNights: [...agg.nights].sort(compareAscii),
+        title: meta?.title ?? null,
+        zoneName: meta?.zoneName ?? null,
+        encounters: [...agg.encounters].sort(compareAscii),
+        kills,
+        wipes,
+        raiderCount: agg.raiders.size,
+      };
+    })
+    .sort((a, b) =>
+      compareAscii(a.raidNights[0] ?? '', b.raidNights[0] ?? '') ||
+      compareAscii(a.reportCode, b.reportCode),
+    );
+
+  const bosses: BossCoverageEntry[] = [...bossAgg.values()]
+    .map(b => {
+      const codes = [...b.reports].sort(compareAscii);
+      return {
+        raidNight: b.raidNight,
+        encounterId: b.encounterId,
+        encounterName: b.encounterName,
+        reportCodes: codes,
+        splits: codes.length,
+        kills: b.killFights.size,
+      };
+    })
+    .sort((a, b) =>
+      compareAscii(a.raidNight, b.raidNight) ||
+      compareAscii(a.encounterName, b.encounterName),
+    );
+
   return {
     schemaVersion: '1.0.0',
     standardsVersion: standards.standardsVersion,
@@ -858,9 +1019,39 @@ export function scoreSnapshots(
     warnings,
     raidNights: [...allNights].sort(compareAscii),
     reportCodes: [...allReports].sort(compareAscii),
+    reports,
+    bosses,
     snapshotCount: sortedSnaps.length,
     raiders: scorecards,
     fixList: allFixList,
     excludedPugs,
   };
+}
+
+/**
+ * Load optional report title/zone metadata from `<stateDir>/discovery.json`
+ * so `scoreSnapshots` can enrich the Summary tab with human-readable titles/zones.
+ */
+export function loadReportMetaFromState(stateDir: string): Record<string, ReportMetaInput> {
+  const file = artifactPath(stateDir, ARTIFACTS.discovery);
+  if (!fs.existsSync(file)) return {};
+  try {
+    const discovery = JSON.parse(fs.readFileSync(file, 'utf8')) as DiscoverySelection;
+    const out: Record<string, ReportMetaInput> = {};
+    for (const night of discovery.nights ?? []) {
+      for (const boss of night.bosses ?? []) {
+        for (const split of boss.splits ?? []) {
+          if (!split.reportCode) continue;
+          const prev = out[split.reportCode];
+          out[split.reportCode] = {
+            title: split.reportTitle ?? prev?.title ?? null,
+            zoneName: boss.zoneName ?? prev?.zoneName ?? null,
+          };
+        }
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
 }

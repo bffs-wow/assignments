@@ -29,10 +29,16 @@ import {
   scoreSnapshots,
 } from '../../src/performance/scoring.ts';
 import {
+  DARK_THEME,
   ReviewSheetWriter,
+  buildSummaryLayout,
   formatRowsAsCsv,
   renderFixListRows,
   renderRosterRows,
+  renderSummaryRows,
+  sheetsHyperlinkFormula,
+  wclCharacterUrl,
+  wclReportUrl,
   writeDryRunArtifacts,
 } from '../../src/performance/review-sheet-writer.ts';
 import {
@@ -77,11 +83,13 @@ interface FixtureOpts {
   name: string;
   className: string;
   specName: string | null;
+  characterId?: number | null;
   raidNight?: string;
   reportCode?: string;
   fightId?: number;
   encounterId?: number;
   encounterName?: string;
+  kill?: boolean;
   gear?: GearSlotFact[];
   hasFlask?: boolean;
   elixirs?: number;
@@ -133,14 +141,14 @@ function makeSnapshot(opts: FixtureOpts): RaiderNightSnapshot {
     fightId,
     encounterId: opts.encounterId ?? 3346,
     encounterName: opts.encounterName ?? 'Kathris the Haunted',
-    kill: true,
+    kill: opts.kill ?? true,
     durationSec: 222,
     raider: {
       sourceID: 1,
       name: opts.name,
       className: opts.className,
       specName: opts.specName,
-      characterId: null,
+      characterId: opts.characterId ?? null,
     },
     standardsVersion: null,
     policyVersion: null,
@@ -360,20 +368,41 @@ test('scoreSnapshots: strictly deterministic regardless of snapshot input order'
 // 2. Google Sheet writer & --dry-run tests (mocked SheetsAdapter)
 // ---------------------------------------------------------------------------
 
+interface MockTabState {
+  title: string;
+  sheetId: number;
+  index?: number;
+  rowCount?: number;
+  columnCount?: number;
+}
+
 function makeMockSheetsAdapter(opts: {
-  tabs?: Array<{ title: string; sheetId: number }>;
+  tabs?: MockTabState[];
+  tabValues?: Record<string, unknown[][]>;
+  supportsBatchUpdate?: boolean;
   failUpdateWith?: Error;
 } = {}): {
   adapter: SheetsAdapter;
+  tabs: MockTabState[];
   clearedPaths: string[];
   writes: Array<{ path: string; values: string[][] }>;
+  batches: Array<{ path: string; requests: Array<Record<string, any>> }>;
 } {
-  const tabs = opts.tabs ?? [
-    { title: 'Roster', sheetId: 101 },
-    { title: 'Fix list', sheetId: 102 },
-  ];
+  const tabs: MockTabState[] = (opts.tabs ?? [
+    { title: 'Summary', sheetId: 100, index: 0 },
+    { title: 'Roster', sheetId: 101, index: 1 },
+    { title: 'Fix list', sheetId: 102, index: 2 },
+  ]).map((t, i) => ({
+    index: i,
+    rowCount: 200,
+    columnCount: 26,
+    ...t,
+  }));
+  const tabValues = opts.tabValues ?? {};
   const clearedPaths: string[] = [];
   const writes: Array<{ path: string; values: string[][] }> = [];
+  const batches: Array<{ path: string; requests: Array<Record<string, any>> }> = [];
+  let nextSheetId = 500;
 
   const adapter: SheetsAdapter = {
     async tokenRequest() {
@@ -381,15 +410,40 @@ function makeMockSheetsAdapter(opts: {
     },
     async request(reqPath, token) {
       assert.equal(token, 'mock-google-token');
+      if (reqPath.includes('fields=properties(title),sheets.properties')) {
+        return {
+          properties: { title: 'BFFs Forever Raider Review' },
+          sheets: tabs.map((t, idx) => ({
+            properties: {
+              title: t.title,
+              sheetId: t.sheetId,
+              index: t.index ?? idx,
+              gridProperties: { rowCount: t.rowCount ?? 200, columnCount: t.columnCount ?? 26 },
+            },
+          })),
+        };
+      }
       if (reqPath.includes('fields=properties(title)')) {
         return { properties: { title: 'BFFs Forever Raider Review' } };
       }
       if (reqPath.includes('fields=sheets.properties')) {
         return {
-          sheets: tabs.map(t => ({
-            properties: { title: t.title, sheetId: t.sheetId, gridProperties: { rowCount: 200, columnCount: 10 } },
+          sheets: tabs.map((t, idx) => ({
+            properties: {
+              title: t.title,
+              sheetId: t.sheetId,
+              index: t.index ?? idx,
+              gridProperties: { rowCount: t.rowCount ?? 200, columnCount: t.columnCount ?? 26 },
+            },
           })),
         };
+      }
+      const valMatch = /\/values\/([^?]+)$/.exec(reqPath);
+      if (valMatch) {
+        const decodedRange = decodeURIComponent(valMatch[1]);
+        const tabMatch = /^'?([^'!]+)'?!/.exec(decodedRange);
+        const tabName = tabMatch ? tabMatch[1] : decodedRange;
+        return { range: decodedRange, values: tabValues[tabName] ?? [] };
       }
       throw new Error(`unexpected GET path: ${reqPath}`);
     },
@@ -406,30 +460,83 @@ function makeMockSheetsAdapter(opts: {
     },
   };
 
-  return { adapter, clearedPaths, writes };
+  if (opts.supportsBatchUpdate !== false) {
+    adapter.batchUpdate = async (reqPath, token, body) => {
+      assert.equal(token, 'mock-google-token');
+      const requests = (body.requests ?? []) as Array<Record<string, any>>;
+      batches.push({ path: reqPath, requests });
+
+      const replies: Array<Record<string, unknown>> = [];
+      for (const req of requests) {
+        if (req.addSheet) {
+          const props = req.addSheet.properties ?? {};
+          const created: MockTabState = {
+            title: String(props.title),
+            sheetId: nextSheetId++,
+            index: tabs.length,
+            rowCount: props.gridProperties?.rowCount ?? 200,
+            columnCount: props.gridProperties?.columnCount ?? 26,
+          };
+          tabs.push(created);
+          replies.push({
+            addSheet: {
+              properties: {
+                sheetId: created.sheetId,
+                title: created.title,
+                index: created.index,
+                gridProperties: { rowCount: created.rowCount, columnCount: created.columnCount },
+              },
+            },
+          });
+        } else if (req.deleteSheet) {
+          const delId = req.deleteSheet.sheetId;
+          const idx = tabs.findIndex(t => t.sheetId === delId);
+          if (idx >= 0) tabs.splice(idx, 1);
+          replies.push({});
+        } else if (req.updateSheetProperties) {
+          const upd = req.updateSheetProperties.properties ?? {};
+          const found = tabs.find(t => t.sheetId === upd.sheetId);
+          if (found && typeof upd.index === 'number') {
+            found.index = upd.index;
+          }
+          replies.push({});
+        } else {
+          replies.push({});
+        }
+      }
+      return { spreadsheetId: 'sheet-abc', replies };
+    };
+  }
+
+  return { adapter, tabs, clearedPaths, writes, batches };
 }
 
-test('ReviewSheetWriter: clears and writes deterministic Roster + Fix list tabs with parameterized tab names', async () => {
+test('ReviewSheetWriter: clears and writes deterministic Summary + Roster (no Attendance) + Fix list (with Report links) tabs', async () => {
   const report = scoreSnapshots([
     makeSnapshot({
       name: 'Apple Pi',
       className: 'Paladin',
       specName: 'Protection',
+      characterId: 84219,
       hasFlask: false,
       bracketPercent: 72,
+      reportCode: 'RepAlpha123',
     }),
     makeSnapshot({
       name: 'Thunder Mage',
       className: 'Mage',
       specName: 'Fire',
+      characterId: null,
       hasFlask: false,
       bracketPercent: 38,
       deaths: [{ ability: 'Flame Breath', tSec: 95 }],
+      reportCode: 'RepAlpha123',
     }),
   ], { now: '2026-12-16' });
 
-  const { adapter, clearedPaths, writes } = makeMockSheetsAdapter({
+  const { adapter, clearedPaths, writes, batches } = makeMockSheetsAdapter({
     tabs: [
+      { title: 'Week 2 Summary', sheetId: 200 },
       { title: 'Week 2 Roster', sheetId: 201 },
       { title: 'Week 2 Fixes', sheetId: 202 },
     ],
@@ -444,8 +551,10 @@ test('ReviewSheetWriter: clears and writes deterministic Roster + Fix list tabs 
   const logs: string[] = [];
   const writer = new ReviewSheetWriter({
     sheets,
+    summaryTab: 'Week 2 Summary',
     rosterTab: 'Week 2 Roster',
     fixListTab: 'Week 2 Fixes',
+    now: () => '2026-12-16T18:00:00.000Z',
     log: m => logs.push(m),
     logError: m => logs.push(`ERR:${m}`),
   });
@@ -453,35 +562,58 @@ test('ReviewSheetWriter: clears and writes deterministic Roster + Fix list tabs 
   const res = await writer.push(report);
   assert.equal(res.ok, true);
   assert.equal(res.workbookTitle, 'BFFs Forever Raider Review');
+  assert.equal(res.summaryTab, 'Week 2 Summary');
   assert.equal(res.rosterTab, 'Week 2 Roster');
   assert.equal(res.fixListTab, 'Week 2 Fixes');
   assert.equal(res.rosterRowsWritten, 2);
   assert.equal(res.fixListRowsWritten, report.fixList.length);
+  assert.equal(res.formatted, true);
+  assert.deepStrictEqual(res.createdTabs, []);
+  assert.equal(res.deletedDefaultSheet1, false);
 
-  assert.equal(clearedPaths.length, 2);
-  assert.ok(clearedPaths[0].includes(encodeURIComponent("'Week 2 Roster'!A:Z")));
-  assert.ok(clearedPaths[1].includes(encodeURIComponent("'Week 2 Fixes'!A:Z")));
+  assert.equal(clearedPaths.length, 3);
+  assert.ok(clearedPaths[0].includes(encodeURIComponent("'Week 2 Summary'!A:Z")));
+  assert.ok(clearedPaths[1].includes(encodeURIComponent("'Week 2 Roster'!A:Z")));
+  assert.ok(clearedPaths[2].includes(encodeURIComponent("'Week 2 Fixes'!A:Z")));
 
-  assert.equal(writes.length, 2);
-  assert.deepStrictEqual(writes[0].values[0], [
+  assert.equal(writes.length, 3);
+  // Roster header: Attendance dropped (6 columns)
+  assert.deepStrictEqual(writes[1].values[0], [
     'Name',
     'Class/Spec',
-    'Attendance',
     'Preparedness flags',
     'ilvl-avg Parse vs 50% target',
     'Deaths',
     'Top fix',
   ]);
-  assert.deepStrictEqual(writes[1].values[0], [
+  // Fix list header: Report link column added (6 columns)
+  assert.deepStrictEqual(writes[2].values[0], [
     'Raider',
     'Category',
     'Issue',
     'What to do',
     'Hard/SOFT',
+    'Report',
   ]);
-  assert.equal(writes[0].values[1][0], 'Apple Pi'); // 1 HARD flag first
-  assert.equal(writes[1].values[1][0], 'Apple Pi');
-  assert.equal(writes[1].values[1][4], 'HARD');
+  // Character hyperlinks: ID-based for Apple Pi, search fallback for Thunder Mage
+  assert.equal(
+    writes[1].values[1][0],
+    '=HYPERLINK("https://forever.warcraftlogs.com/character/id/84219","Apple Pi")',
+  );
+  assert.equal(
+    writes[1].values[2][0],
+    '=HYPERLINK("https://forever.warcraftlogs.com/search/?term=Thunder%20Mage","Thunder Mage")',
+  );
+  // Fix list includes WCL report hyperlink
+  assert.equal(writes[2].values[1][0], 'Apple Pi');
+  assert.equal(writes[2].values[1][4], 'HARD');
+  assert.equal(
+    writes[2].values[1][5],
+    '=HYPERLINK("https://forever.warcraftlogs.com/reports/RepAlpha123","RepAlpha123")',
+  );
+  // Formatting batch sent
+  assert.equal(batches.length, 1);
+  assert.ok(batches[0].requests.length > 10);
 });
 
 test('ReviewSheetWriter: handles missing credentials and API errors gracefully without crashing', async () => {
@@ -501,9 +633,10 @@ test('ReviewSheetWriter: handles missing credentials and API errors gracefully w
   assert.equal(resA.skipped, true);
   assert.ok(errLogsA.some(m => /credentials not configured/i.test(m)));
 
-  // Case B: missing Fix list tab -> MISSING_SHEET, never throws
+  // Case B: missing Fix list tab when batchUpdate is unavailable -> MISSING_SHEET, never throws
   const { adapter: missingTabAdapter } = makeMockSheetsAdapter({
-    tabs: [{ title: 'Roster', sheetId: 101 }], // missing 'Fix list'
+    tabs: [{ title: 'Roster', sheetId: 101 }], // missing 'Summary' and 'Fix list'
+    supportsBatchUpdate: false,
   });
   const errLogsB: string[] = [];
   const writerMissingTab = new ReviewSheetWriter({
@@ -662,4 +795,345 @@ test('T15: scoreSnapshots retains known class+spec from earlier kills when a tra
   assert.equal(cat?.role, 'dps');
   assert.equal(cat?.flaggedForReview, false);
   assert.equal(cat?.hardFlags.length, 0, 'Feral DPS has optional flask');
+});
+
+// ---------------------------------------------------------------------------
+// 3. T18 Sheet writer polish tests
+// ---------------------------------------------------------------------------
+
+test('T18: Summary tab content, WCL character/report hyperlinks, Attendance dropped, and plain CSV mode', () => {
+  const report = scoreSnapshots(
+    [
+      makeSnapshot({
+        name: 'Apple Pi',
+        className: 'Paladin',
+        specName: 'Protection',
+        characterId: 12345,
+        raidNight: '2026-12-15',
+        reportCode: 'RepOne111',
+        fightId: 12,
+        encounterName: 'Kathris the Haunted',
+        kill: true,
+        hasFlask: false,
+        bracketPercent: 74,
+      }),
+      makeSnapshot({
+        name: 'Thunder Mage',
+        className: 'Mage',
+        specName: 'Fire',
+        characterId: null,
+        raidNight: '2026-12-15',
+        reportCode: 'RepTwo222',
+        fightId: 18,
+        encounterName: 'Elder Minderel',
+        kill: false,
+        hasFlask: false,
+        bracketPercent: 32,
+        deaths: [{ ability: 'Soul Rip', tSec: 88 }],
+      }),
+      makeSnapshot({
+        name: 'Mystery Raider',
+        className: 'Evoker',
+        specName: 'Augmentation',
+        characterId: 99999,
+        raidNight: '2026-12-15',
+        reportCode: 'RepOne111',
+        fightId: 12,
+        encounterName: 'Kathris the Haunted',
+        kill: true,
+        bracketPercent: null,
+      }),
+    ],
+    {
+      now: '2026-12-16',
+      reportMeta: {
+        RepOne111: { title: 'Tuesday Split 1', zoneName: 'Karazhan Crypts' },
+        RepTwo222: { title: 'Tuesday Split 2', zoneName: 'Karazhan Crypts' },
+      },
+    },
+  );
+
+  // URL & formula helpers
+  assert.equal(wclCharacterUrl(12345, 'Apple Pi'), 'https://forever.warcraftlogs.com/character/id/12345');
+  assert.equal(wclCharacterUrl(null, 'Thunder Mage'), 'https://forever.warcraftlogs.com/search/?term=Thunder%20Mage');
+  assert.equal(wclReportUrl('RepOne111'), 'https://forever.warcraftlogs.com/reports/RepOne111');
+  assert.equal(
+    sheetsHyperlinkFormula('https://forever.warcraftlogs.com/reports/RepOne111', 'RepOne111'),
+    '=HYPERLINK("https://forever.warcraftlogs.com/reports/RepOne111","RepOne111")',
+  );
+
+  // Summary layout (with hyperlinks)
+  const layout = buildSummaryLayout(report, {
+    hyperlinks: true,
+    workbookTitle: 'BFFs Forever Raider Review',
+    generatedAt: '2026-12-16T19:00:00.000Z',
+  });
+  const flatSummary = layout.rows.map(r => r.join(' | ')).join('\n');
+  assert.match(flatSummary, /BFFs Forever Raider Review/);
+  assert.match(flatSummary, /2026-12-16T19:00:00\.000Z/);
+  assert.match(flatSummary, new RegExp(`standards v${report.standardsVersion}.*policy v${report.policyVersion}`));
+  assert.match(flatSummary, /2026-12-15/);
+  assert.match(flatSummary, /Raiders scored \| 3/);
+  assert.match(flatSummary, /HARD flags \| 1/);
+  assert.match(flatSummary, /SOFT points \| 2/);
+  assert.match(flatSummary, /REVIEW items \| 1/);
+  assert.match(flatSummary, /=HYPERLINK\("https:\/\/forever\.warcraftlogs\.com\/reports\/RepOne111","RepOne111"\)/);
+  assert.match(flatSummary, /Karazhan Crypts — Tuesday Split 1/);
+  assert.match(flatSummary, /Bosses & Splits Covered/);
+  assert.match(flatSummary, /Severity Legend/);
+  assert.match(flatSummary, /HARD \| Objective preparedness violation/);
+  assert.match(flatSummary, /SOFT \| Actionable improvement point/);
+  assert.match(flatSummary, /REVIEW \| Needs officer\/raider verification/);
+  assert.ok(layout.linkCells.length >= 2, 'Summary must track clickable report link cells');
+  assert.ok(layout.severityCells.some(c => c.severity === 'HARD'));
+  assert.ok(layout.severityCells.some(c => c.severity === 'SOFT'));
+  assert.ok(layout.severityCells.some(c => c.severity === 'REVIEW'));
+
+  // Plain CSV mode (hyperlinks: false) must NOT emit =HYPERLINK formulas
+  const plainSummary = renderSummaryRows(report, { hyperlinks: false, generatedAt: 'dry-run' });
+  assert.ok(!plainSummary.flat().some(cell => cell.startsWith('=HYPERLINK(')));
+  const plainRoster = renderRosterRows(report, { hyperlinks: false });
+  assert.ok(!plainRoster[0].includes('Attendance'), 'Attendance column must be dropped');
+  assert.equal(plainRoster[0].length, 6);
+  assert.equal(plainRoster[1][0], 'Apple Pi');
+  const plainFixList = renderFixListRows(report, { hyperlinks: false });
+  assert.equal(plainFixList[0][5], 'Report');
+  assert.equal(plainFixList[1][5], 'https://forever.warcraftlogs.com/reports/RepOne111');
+
+  // Sheets hyperlink mode
+  const linkedRoster = renderRosterRows(report, { hyperlinks: true });
+  assert.equal(linkedRoster[1][0], '=HYPERLINK("https://forever.warcraftlogs.com/character/id/12345","Apple Pi")');
+  assert.equal(linkedRoster[2][0], '=HYPERLINK("https://forever.warcraftlogs.com/search/?term=Thunder%20Mage","Thunder Mage")');
+  const linkedFixList = renderFixListRows(report, { hyperlinks: true });
+  assert.equal(linkedFixList[1][5], '=HYPERLINK("https://forever.warcraftlogs.com/reports/RepOne111","RepOne111")');
+});
+
+test('T18: auto-creates missing Summary/Roster/Fix list tabs, applies dark-mode batchUpdate, and deletes empty Sheet1', async () => {
+  const report = scoreSnapshots(
+    [
+      makeSnapshot({
+        name: 'Apple Pi',
+        className: 'Paladin',
+        specName: 'Protection',
+        characterId: 555,
+        hasFlask: false,
+        bracketPercent: 71,
+        reportCode: 'RepFresh1',
+      }),
+      makeSnapshot({
+        name: 'Thunder Mage',
+        className: 'Mage',
+        specName: 'Fire',
+        characterId: 666,
+        bracketPercent: 39,
+        deaths: [{ ability: 'Shadow Nova', tSec: 45 }],
+        reportCode: 'RepFresh1',
+      }),
+      makeSnapshot({
+        name: 'Ngn Hunt',
+        className: 'Hunter',
+        specName: 'Marksmanship',
+        characterId: 777,
+        hasWeaponOil: false,
+        bracketPercent: 85,
+        reportCode: 'RepFresh1',
+      }),
+    ],
+    { now: '2026-12-16' },
+  );
+
+  // Start from a brand-new Google Sheet containing only an empty default Sheet1
+  const { adapter, tabs, writes, batches } = makeMockSheetsAdapter({
+    tabs: [{ title: 'Sheet1', sheetId: 0, index: 0 }],
+    tabValues: { Sheet1: [] },
+  });
+  const sheets = new GoogleSheetsService({
+    adapter,
+    sheetId: 'sheet-fresh',
+    clientId: 'cid',
+    clientSecret: 'csec',
+    refreshToken: 'rtok',
+  });
+  const writer = new ReviewSheetWriter({
+    sheets,
+    now: () => '2026-12-16T20:00:00.000Z',
+    log: () => {},
+    logError: () => {},
+  });
+
+  const res = await writer.push(report);
+  assert.equal(res.ok, true);
+  assert.deepStrictEqual(res.createdTabs, ['Summary', 'Roster', 'Fix list']);
+  assert.equal(res.deletedDefaultSheet1, true);
+  assert.equal(res.formatted, true);
+  assert.equal(writes.length, 3);
+
+  // Batch 0 = addSheet for missing tabs; Batch 1 = dark-mode styling + ordering + deleteSheet(Sheet1)
+  assert.equal(batches.length, 2);
+  const addReqs = batches[0].requests;
+  assert.deepStrictEqual(
+    addReqs.map(r => r.addSheet?.properties?.title),
+    ['Summary', 'Roster', 'Fix list'],
+  );
+
+  const fmtReqs = batches[1].requests;
+  // Tab ordering: Summary=0, Roster=1, Fix list=2, frozen header + first column
+  const propUpdates = fmtReqs.filter(r => r.updateSheetProperties).map(r => r.updateSheetProperties.properties);
+  assert.equal(propUpdates.length, 3);
+  assert.deepStrictEqual(propUpdates.map(p => p.index), [0, 1, 2]);
+  assert.ok(propUpdates.every(p => p.gridProperties?.frozenRowCount === 1 && p.gridProperties?.frozenColumnCount === 1));
+
+  // Dark-mode palette: base bg #1b1d21, light text #e8eaed, header #2a2f3a, zebra #22252b, HARD/SOFT/OK/link accents
+  const repeatCells = fmtReqs.filter(r => r.repeatCell).map(r => r.repeatCell);
+  assert.ok(
+    repeatCells.some(rc =>
+      JSON.stringify(rc.cell.userEnteredFormat.backgroundColor) === JSON.stringify(DARK_THEME.bgBase)
+      && JSON.stringify(rc.cell.userEnteredFormat.textFormat?.foregroundColor) === JSON.stringify(DARK_THEME.textPrimary)
+      && rc.range.startRowIndex === undefined, // unbounded full-sheet dark canvas
+    ),
+    'must apply full-sheet dark background + light text',
+  );
+  assert.ok(
+    repeatCells.some(rc => JSON.stringify(rc.cell.userEnteredFormat.backgroundColor) === JSON.stringify(DARK_THEME.bgHeader)),
+    'must style dark header row',
+  );
+  assert.ok(
+    repeatCells.some(rc => JSON.stringify(rc.cell.userEnteredFormat.backgroundColor) === JSON.stringify(DARK_THEME.bgAltRow)),
+    'must apply subtle dark zebra striping',
+  );
+  assert.ok(
+    repeatCells.some(rc => JSON.stringify(rc.cell.userEnteredFormat.textFormat?.foregroundColor) === JSON.stringify(DARK_THEME.hardText)),
+    'must style HARD flags in red/coral',
+  );
+  assert.ok(
+    repeatCells.some(rc => JSON.stringify(rc.cell.userEnteredFormat.textFormat?.foregroundColor) === JSON.stringify(DARK_THEME.softText)),
+    'must style SOFT points in amber',
+  );
+  assert.ok(
+    repeatCells.some(rc => JSON.stringify(rc.cell.userEnteredFormat.textFormat?.foregroundColor) === JSON.stringify(DARK_THEME.okText)),
+    'must style OK / above-target cells in green',
+  );
+  assert.ok(
+    repeatCells.some(rc => JSON.stringify(rc.cell.userEnteredFormat.textFormat?.foregroundColor) === JSON.stringify(DARK_THEME.textLink)),
+    'must style WCL hyperlinks in readable dark-mode blue',
+  );
+
+  // Column widths & header row heights
+  const dimUpdates = fmtReqs.filter(r => r.updateDimensionProperties);
+  assert.ok(dimUpdates.some(d => d.updateDimensionProperties.range.dimension === 'COLUMNS'));
+  assert.ok(dimUpdates.some(d => d.updateDimensionProperties.range.dimension === 'ROWS'));
+
+  // Empty Sheet1 deleted
+  const deleteReqs = fmtReqs.filter(r => r.deleteSheet);
+  assert.equal(deleteReqs.length, 1);
+  assert.equal(deleteReqs[0].deleteSheet.sheetId, 0);
+  assert.deepStrictEqual(tabs.map(t => t.title), ['Summary', 'Roster', 'Fix list']);
+});
+
+test('T18: preserves non-empty Sheet1 without deleting it', async () => {
+  const report = scoreSnapshots(
+    [makeSnapshot({ name: 'Apple Pi', className: 'Paladin', specName: 'Protection', hasFlask: true })],
+    { now: '2026-12-16' },
+  );
+
+  const { adapter, tabs, batches } = makeMockSheetsAdapter({
+    tabs: [
+      { title: 'Sheet1', sheetId: 0, index: 0 },
+      { title: 'Summary', sheetId: 100, index: 1 },
+      { title: 'Roster', sheetId: 101, index: 2 },
+      { title: 'Fix list', sheetId: 102, index: 3 },
+    ],
+    tabValues: { Sheet1: [['Officer Notes', 'Do not delete']] },
+  });
+  const writer = new ReviewSheetWriter({
+    sheets: new GoogleSheetsService({
+      adapter,
+      sheetId: 'sheet-keep',
+      clientId: 'cid',
+      clientSecret: 'csec',
+      refreshToken: 'rtok',
+    }),
+    now: () => '2026-12-16T20:00:00.000Z',
+    log: () => {},
+    logError: () => {},
+  });
+
+  const res = await writer.push(report);
+  assert.equal(res.ok, true);
+  assert.equal(res.deletedDefaultSheet1, false);
+  assert.equal(batches.length, 1);
+  assert.equal(batches[0].requests.filter(r => r.deleteSheet).length, 0);
+  assert.ok(tabs.some(t => t.title === 'Sheet1'), 'non-empty Sheet1 must remain intact');
+});
+
+test('T18: re-running improve push is strictly idempotent (no duplicate tabs, banding, or conditional rules)', async () => {
+  const report = scoreSnapshots(
+    [
+      makeSnapshot({
+        name: 'Apple Pi',
+        className: 'Paladin',
+        specName: 'Protection',
+        characterId: 555,
+        hasFlask: false,
+        bracketPercent: 71,
+        reportCode: 'RepIdem1',
+      }),
+      makeSnapshot({
+        name: 'Thunder Mage',
+        className: 'Mage',
+        specName: 'Fire',
+        characterId: 666,
+        bracketPercent: 39,
+        deaths: [{ ability: 'Flame Breath', tSec: 40 }],
+        reportCode: 'RepIdem1',
+      }),
+    ],
+    { now: '2026-12-16' },
+  );
+
+  const { adapter, tabs, writes, batches } = makeMockSheetsAdapter({
+    tabs: [{ title: 'Sheet1', sheetId: 0, index: 0 }],
+    tabValues: { Sheet1: [] },
+  });
+  const sheets = new GoogleSheetsService({
+    adapter,
+    sheetId: 'sheet-idem',
+    clientId: 'cid',
+    clientSecret: 'csec',
+    refreshToken: 'rtok',
+  });
+  const writer = new ReviewSheetWriter({
+    sheets,
+    now: () => '2026-12-16T20:00:00.000Z',
+    log: () => {},
+    logError: () => {},
+  });
+
+  // First push: creates 3 tabs + deletes empty Sheet1 + formats
+  const r1 = await writer.push(report);
+  assert.equal(r1.ok, true);
+  assert.deepStrictEqual(r1.createdTabs, ['Summary', 'Roster', 'Fix list']);
+  assert.equal(r1.deletedDefaultSheet1, true);
+  const writesRun1 = writes.slice();
+  const formatRun1WithoutDelete = batches[1].requests.filter(r => !r.deleteSheet);
+
+  // Second push on same workbook: 0 tabs created, 0 tabs deleted, identical values & formatting
+  const r2 = await writer.push(report);
+  assert.equal(r2.ok, true);
+  assert.deepStrictEqual(r2.createdTabs, []);
+  assert.equal(r2.deletedDefaultSheet1, false);
+  assert.equal(r2.formatted, true);
+  assert.deepStrictEqual(tabs.map(t => t.title), ['Summary', 'Roster', 'Fix list']);
+
+  const writesRun2 = writes.slice(writesRun1.length);
+  assert.deepStrictEqual(writesRun2, writesRun1, 'second push must write identical cell values');
+
+  // Batch count: 2 from run 1 + 1 (formatting only, no addSheet) from run 2 = 3
+  assert.equal(batches.length, 3);
+  const formatRun2 = batches[2].requests;
+  assert.deepStrictEqual(formatRun2, formatRun1WithoutDelete, 'second push must emit identical idempotent format requests');
+  assert.ok(
+    !formatRun2.some(r => r.addBanding || r.addConditionalFormatRule),
+    'must never emit non-idempotent addBanding or addConditionalFormatRule requests',
+  );
 });

@@ -66,6 +66,11 @@ export interface SheetsAdapter {
    * B3 clears the COUNT region before writing.
    */
   clearValues?(path: string, token: string): Promise<Record<string, unknown>>;
+  /**
+   * Authenticated spreadsheet batchUpdate (POST v4/spreadsheets/{id}:batchUpdate).
+   * Used for tab creation/deletion, ordering, freezing, column widths, and formatting.
+   */
+  batchUpdate?(path: string, token: string, body: Record<string, unknown>): Promise<Record<string, unknown>>;
 }
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -181,6 +186,31 @@ async function fetchClearValues(path: string, token: string): Promise<Record<str
   return json;
 }
 
+/** Authenticated spreadsheet batchUpdate (POST …:batchUpdate) against the Sheets API. */
+async function fetchBatchUpdate(path: string, token: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  let res: Response;
+  try {
+    res = await fetch(`${SHEETS_ROOT}${path}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch (e) {
+    throw new GoogleSheetsError('NETWORK_ERROR', `Sheets API batchUpdate unreachable: ${errMsg(e)}`, 'transient — retry');
+  }
+  const text = await res.text().catch(() => '');
+  if (res.status === 401 || res.status === 403) {
+    throw new GoogleSheetsError('NOT_AUTHENTICATED',
+      `Sheets API batchUpdate returned ${res.status} (bad/expired token or no access)`,
+      'check GOOGLE_SHEET_ID scope (spreadsheets) and that the account can modify the sheet');
+  }
+  if (res.status >= 500) throw new GoogleSheetsError('NETWORK_ERROR', `Sheets API batchUpdate returned HTTP ${res.status}`, 'transient — retry');
+  if (!res.ok) throw new GoogleSheetsError('NETWORK_ERROR', `Sheets API batchUpdate returned ${res.status}: ${text.slice(0, 200)}`);
+  let json: Record<string, unknown>;
+  try { json = JSON.parse(text); } catch (e) { throw new GoogleSheetsError('NETWORK_ERROR', `Sheets API batchUpdate returned unparseable JSON: ${errMsg(e)}`); }
+  return json;
+}
+
 // ---------------------------------------------------------------------------
 // Env resolution (also exported for tests)
 // ---------------------------------------------------------------------------
@@ -238,6 +268,19 @@ export interface TabMeta {
   authenticated: boolean;
 }
 
+export interface WorkbookTabInfo {
+  sheetId: number;
+  title: string;
+  index: number;
+  rowCount: number;
+  columnCount: number;
+}
+
+export interface WorkbookTabsResult {
+  workbookTitle: string;
+  tabs: WorkbookTabInfo[];
+}
+
 interface CachedToken {
   access_token: string;
   expires_at: number;
@@ -277,6 +320,7 @@ export class GoogleSheetsService {
       request: fetchRequest,
       updateValues: fetchUpdateValues,
       clearValues: fetchClearValues,
+      batchUpdate: fetchBatchUpdate,
     };
 
     if (!clientId || !clientSecret || /your_/.test(clientId) || /your_/.test(clientSecret)) {
@@ -354,10 +398,80 @@ export class GoogleSheetsService {
     return this.adapter.clearValues(path, token);
   }
 
+  /** Whether the underlying adapter supports spreadsheet batchUpdate. */
+  get hasBatchUpdate(): boolean {
+    return typeof this.adapter.batchUpdate === 'function';
+  }
+
   /**
-   * Resolve the workbook + tab geometry for a target tab in the configured
-   * raid workbook. Proves authentication and returns sheet metadata.
+   * Authenticated spreadsheet batchUpdate (POST …:batchUpdate) — used for
+   * addSheet / deleteSheet / tab reordering / dark-mode styling.
    */
+  async batchUpdate(path: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const token = await this._accessToken();
+    this.requestCalls++;
+    if (!this.adapter.batchUpdate) {
+      throw new GoogleSheetsError('NETWORK_ERROR', 'batchUpdate not supported by the adapter stub', 'provide batchUpdate on the SheetsAdapter');
+    }
+    return this.adapter.batchUpdate(path, token, body);
+  }
+
+  /** Fetch workbook title and all sheet tab properties. */
+  async getWorkbookTabs(): Promise<WorkbookTabsResult> {
+    const { sheetId } = this;
+    if (!sheetId || /your_/.test(sheetId)) {
+      throw new GoogleSheetsError('MISSING_SHEET',
+        'no raid sheet configured — set GOOGLE_SHEET_ID in .env',
+        'GOOGLE_SHEET_ID is the target raid workbook id');
+    }
+    const encodedId = encodeURIComponent(sheetId);
+    const meta = await this.request(
+      `/v4/spreadsheets/${encodedId}?fields=properties(title),sheets.properties(title,sheetId,index,gridProperties)`,
+    ) as {
+      properties?: { title?: string };
+      sheets?: Array<{
+        properties?: {
+          title?: string;
+          sheetId?: number;
+          index?: number;
+          gridProperties?: { rowCount?: number; columnCount?: number };
+        };
+      }>;
+    };
+
+    const workbookTitle = meta.properties?.title ?? 'unknown';
+    const tabs: WorkbookTabInfo[] = [];
+    for (let i = 0; i < (meta.sheets ?? []).length; i++) {
+      const p = meta.sheets![i]?.properties;
+      if (!p || typeof p.sheetId !== 'number') continue;
+      tabs.push({
+        sheetId: p.sheetId,
+        title: p.title ?? `Sheet${p.sheetId}`,
+        index: typeof p.index === 'number' ? p.index : i,
+        rowCount: p.gridProperties?.rowCount ?? 1000,
+        columnCount: p.gridProperties?.columnCount ?? 26,
+      });
+    }
+    return { workbookTitle, tabs };
+  }
+
+  /** Check whether a tab has no populated cell values (used to safely delete default empty Sheet1). */
+  async isTabEmpty(tabTitle: string): Promise<boolean> {
+    const { sheetId } = this;
+    if (!sheetId || /your_/.test(sheetId)) {
+      throw new GoogleSheetsError('MISSING_SHEET',
+        'no raid sheet configured — set GOOGLE_SHEET_ID in .env');
+    }
+    const encodedId = encodeURIComponent(sheetId);
+    const quoted = `'${tabTitle.replace(/'/g, "''")}'!A1:Z50`;
+    const res = await this.request(
+      `/v4/spreadsheets/${encodedId}/values/${encodeURIComponent(quoted)}`,
+    ) as { values?: unknown[][] };
+    if (!Array.isArray(res.values) || res.values.length === 0) return true;
+    return res.values.every(row =>
+      !Array.isArray(row) || row.every(cell => cell === null || cell === undefined || String(cell).trim() === ''),
+    );
+  }
   async getTab(tabTitle?: string): Promise<TabMeta> {
     const { sheetId } = this;
     const targetTab = tabTitle ?? this.tabTitle;

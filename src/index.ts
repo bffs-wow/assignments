@@ -26,7 +26,7 @@ import { discoverReports } from './performance/discovery.ts';
 import { runExtractionFromDiscovery } from './performance/extract-runner.ts';
 import { addRaider, listRaiders } from './performance/raiders.ts';
 import { readLatestSnapshots } from './performance/snapshot-store.ts';
-import { buildEligibilityFromState, scoreSnapshots } from './performance/scoring.ts';
+import { buildEligibilityFromState, loadReportMetaFromState, scoreSnapshots } from './performance/scoring.ts';
 import {
   ReviewSheetWriter,
   writeDryRunArtifacts,
@@ -407,6 +407,7 @@ const handlers: Handlers = {
       const report = scoreSnapshots(snapshots, {
         policyContext: opts.context ?? 'baseline',
         eligibility,
+        reportMeta: loadReportMetaFromState(dir),
       });
 
       for (const w of report.warnings) console.warn(`[improve] WARNING: ${w}`);
