@@ -157,7 +157,19 @@ export function buildSnapshotsFromExtraction(
   };
 
   return extraction.raiders.map(raider => {
-    const primaryParse = raider.parse.dps ?? raider.parse.hps;
+    // Healers with an HPS parse use HPS as their primary parse metric so their
+    // healing ilvl-bracket percentile isn't shadowed by a DPS report.rankings row.
+    const primaryParse = (raider.parse.dps?.role === 'healer' && raider.parse.hps)
+      ? raider.parse.hps
+      : (raider.parse.dps ?? raider.parse.hps);
+    const bracketPercent = primaryParse?.bracketPercent
+      ?? raider.parse.hps?.bracketPercent
+      ?? raider.parse.dps?.bracketPercent
+      ?? null;
+    const rankPercent = primaryParse?.rankPercent
+      ?? raider.parse.dps?.rankPercent
+      ?? raider.parse.hps?.rankPercent
+      ?? null;
     const snapshotId = computeSnapshotId({
       raidNight: extraction.raidNight,
       reportCode: extraction.fight.reportCode,
@@ -199,8 +211,8 @@ export function buildSnapshotsFromExtraction(
         deathCount: raider.facts.deaths.length,
         dps: raider.parse.dps ? raider.parse.dps.amount : null,
         hps: raider.parse.hps ? raider.parse.hps.amount : null,
-        rankPercent: primaryParse ? primaryParse.rankPercent : null,
-        bracketPercent: primaryParse ? primaryParse.bracketPercent : null,
+        rankPercent,
+        bracketPercent,
       },
       rawFlags: [...raider.derived.rawFlags],
       facts: raider.facts,

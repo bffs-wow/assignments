@@ -167,6 +167,7 @@ const EXTRACT_REPORT_PROBE_QUERY = /* GraphQL */ `
         startTime
         endTime
         zone { id name }
+        rankedCharacters { id name }
         fights {
           id name startTime endTime encounterID kill difficulty size
           bossPercentage fightPercentage lastPhase
@@ -259,6 +260,120 @@ export function buildBatchEnchantQuery(ids: number[]): string {
 `;
 }
 
+/**
+ * Build a deterministic batched GraphQL query fetching ilvl-bracket encounter
+ * rankings (`byBracket: true`) for multiple character IDs in a single call.
+ *
+ * Measured live on forever.warcraftlogs.com (2026-12-16, Kathris #3346):
+ *   - Unbatched (N=1): 3 app pts, 3 DB pts.
+ *   - Batched (N=3):   5.01 app pts, 5 DB pts (~2 + N DB pts per call;
+ *     batching 20 raiders in 1 query costs ~22 DB pts vs 60 unbatched).
+ *   - Re-runs hit WCLService disk cache (1h TTL) for 0 DB pts.
+ *   - Note: `zoneRankings(byBracket: true)` costs 1 DB pt/char but returns
+ *     zone-wide best/median rather than per-(reportCode, fightId) parses.
+ */
+export function buildBatchEncounterBracketQuery(
+  characterIds: number[],
+  encounterId: number,
+  metric: 'dps' | 'hps',
+): string {
+  const uniqueSorted = [...new Set(characterIds.filter(id => Number.isInteger(id) && id > 0))].sort((a, b) => a - b);
+  const fields = uniqueSorted
+    .map(id => `c_${id}: character(id: ${id}) { id name encounterRankings(encounterID: ${encounterId}, byBracket: true, metric: ${metric}) }`)
+    .join('\n      ');
+  return /* GraphQL */ `
+  query BatchEncounterBracketRankings {
+    characterData {
+      ${fields}
+    }
+    ${RATE_LIMIT_FIELD}
+  }
+`;
+}
+
+export interface MatchedBracketRank {
+  bracketPercent: number;
+  specName: string | null;
+  amount: number | null;
+  matchedBy: 'exact-fight' | 'mirror-timestamp';
+}
+
+const DEFAULT_MIRROR_TOLERANCE_MS = 60_000;
+
+/**
+ * Match the exact kill's ilvl-bracket percentile from a character's
+ * `encounterRankings(encounterID, byBracket: true)` JSON payload.
+ *
+ * Preference order:
+ *   1. Exact `(report.code, report.fightID)` match.
+ *   2. Mirror-report fallback: same kill within `mirrorToleranceMs` (default 60s)
+ *      of `fightStartEpochMs` (handles multi-logger raid nights where WCL
+ *      indexed a character's kill rank under a mirror report code).
+ *   3. Otherwise null (never attaches a different week's kill parse).
+ */
+export function matchFightBracketRank(
+  encounterRankings: unknown,
+  ctx: {
+    reportCode: string;
+    fightId: number;
+    fightStartEpochMs: number;
+    mirrorToleranceMs?: number;
+  },
+): MatchedBracketRank | null {
+  const root = (encounterRankings ?? {}) as Record<string, any>;
+  const ranks = Array.isArray(root.ranks) ? root.ranks : [];
+  if (ranks.length === 0) return null;
+
+  const extractPct = (r: Record<string, any>): number | null => {
+    if (typeof r.rankPercent === 'number' && !Number.isNaN(r.rankPercent)) return round1(r.rankPercent);
+    if (typeof r.historicalPercent === 'number' && !Number.isNaN(r.historicalPercent)) return round1(r.historicalPercent);
+    return null;
+  };
+
+  // 1. Exact (reportCode, fightID) match
+  for (const r of ranks) {
+    if (!r || typeof r !== 'object') continue;
+    if (r.report?.code === ctx.reportCode && Number(r.report?.fightID) === Number(ctx.fightId)) {
+      const pct = extractPct(r);
+      if (pct === null) continue;
+      return {
+        bracketPercent: pct,
+        specName: typeof r.spec === 'string' && r.spec.length > 0 ? r.spec : null,
+        amount: typeof r.amount === 'number' && !Number.isNaN(r.amount) ? round1(r.amount) : null,
+        matchedBy: 'exact-fight',
+      };
+    }
+  }
+
+  // 2. Mirror-report fallback by absolute fight start timestamp
+  const tolerance = ctx.mirrorToleranceMs ?? DEFAULT_MIRROR_TOLERANCE_MS;
+  if (ctx.fightStartEpochMs > 0 && tolerance > 0) {
+    let best: { rank: Record<string, any>; pct: number; delta: number } | null = null;
+    for (const r of ranks) {
+      if (!r || typeof r !== 'object' || typeof r.startTime !== 'number') continue;
+      const delta = Math.abs(r.startTime - ctx.fightStartEpochMs);
+      if (delta > tolerance) continue;
+      const pct = extractPct(r);
+      if (pct === null) continue;
+      if (!best || delta < best.delta) {
+        best = { rank: r, pct, delta };
+      }
+    }
+    if (best) {
+      return {
+        bracketPercent: best.pct,
+        specName: typeof best.rank.spec === 'string' && best.rank.spec.length > 0 ? best.rank.spec : null,
+        amount: typeof best.rank.amount === 'number' && !Number.isNaN(best.rank.amount) ? round1(best.rank.amount) : null,
+        matchedBy: 'mirror-timestamp',
+      };
+    }
+  }
+
+  return null;
+}
+
+const BRACKET_BATCH_SIZE = 20;
+
 // ---------------------------------------------------------------------------
 // Options
 // ---------------------------------------------------------------------------
@@ -281,6 +396,14 @@ export interface ExtractFightOptions {
   includeRankings?: boolean;
   /** Also fetch healer HPS rankings in a second report.rankings call (default: false). */
   includeHealerRankings?: boolean;
+  /**
+   * Populate ilvl-bracket parse percentiles (`bracketPercent`) via batched
+   * `character.encounterRankings(encounterID, byBracket: true)` when `report.rankings`
+   * omits `bracketPercent` (live WCL Forever behavior). Kills only; default: true.
+   */
+  includeBracketParses?: boolean;
+  /** Max characters per batched `encounterRankings(byBracket: true)` query (default: 20). */
+  bracketBatchSize?: number;
   /** Resolve permanent/temporary enchant IDs via batched gameData.enchant (default: true). */
   resolveEnchantNames?: boolean;
   /** Override extraction timestamp (ISO-8601) for deterministic tests. */
@@ -748,6 +871,8 @@ export async function extractFight(
     includeFriendlyDebuffEvents = true,
     includeRankings = true,
     includeHealerRankings = false,
+    includeBracketParses = true,
+    bracketBatchSize = BRACKET_BATCH_SIZE,
     resolveEnchantNames = true,
     now = () => new Date().toISOString(),
   } = options;
@@ -810,6 +935,13 @@ export async function extractFight(
   for (const ab of (report.masterData?.abilities ?? []) as Array<Record<string, any>>) {
     if (typeof ab.gameID === 'number' && typeof ab.name === 'string') {
       abilityMap.set(ab.gameID, ab.name);
+    }
+  }
+  const rankedCharIdByName = new Map<string, number>();
+  for (const rc of (report.rankedCharacters ?? []) as Array<Record<string, any>>) {
+    const cid = toOptionalPositiveInt(rc?.id);
+    if (cid !== null && typeof rc?.name === 'string' && rc.name.length > 0) {
+      rankedCharIdByName.set(rc.name.toLowerCase(), cid);
     }
   }
 
@@ -1027,9 +1159,110 @@ export async function extractFight(
       }
 
       rankingsAvailable = dpsRankings.size > 0 || hpsRankings.size > 0;
+
+      // 6b. Populate ilvl-bracket parses via batched character.encounterRankings(byBracket:true)
+      // when report.rankings does not provide bracketPercent (live Forever behavior).
+      let bracketMatchedCount = 0;
+      let bracketAttemptedCount = 0;
+      let bracketErrorNote = '';
+
+      if (includeBracketParses && fightMeta.encounterId > 0) {
+        const dpsNeedBracket = new Map<number, string>(); // charId -> lowerName
+        const hpsNeedBracket = new Map<number, string>(); // charId -> lowerName
+
+        for (const ci of combatantEvents) {
+          const sourceID = typeof ci.sourceID === 'number' ? ci.sourceID : null;
+          if (sourceID === null) continue;
+          const actor = actorMap.get(sourceID);
+          const rName = actor?.name ?? (typeof ci.sourceName === 'string' ? ci.sourceName : null);
+          if (!rName) continue;
+          const lower = rName.toLowerCase();
+          const dpsEntry = dpsRankings.get(lower);
+          const hpsEntry = hpsRankings.get(lower);
+          const charId = dpsEntry?.characterId ?? hpsEntry?.characterId ?? rankedCharIdByName.get(lower) ?? null;
+          if (charId === null) continue;
+
+          const isHealer = dpsEntry?.role === 'healer' || hpsEntry?.role === 'healer';
+          if (isHealer) {
+            if ((hpsEntry?.bracketPercent ?? null) === null) {
+              hpsNeedBracket.set(charId, lower);
+            }
+          } else if ((dpsEntry?.bracketPercent ?? null) === null) {
+            dpsNeedBracket.set(charId, lower);
+          }
+        }
+
+        const runBracketBatches = async (
+          targets: Map<number, string>,
+          metric: 'dps' | 'hps',
+        ) => {
+          const sortedIds = [...targets.keys()].sort((a, b) => a - b);
+          const chunkSize = Math.max(1, bracketBatchSize);
+          for (let i = 0; i < sortedIds.length; i += chunkSize) {
+            const chunk = sortedIds.slice(i, i + chunkSize);
+            bracketAttemptedCount += chunk.length;
+            const query = buildBatchEncounterBracketQuery(chunk, fightMeta.encounterId, metric);
+            const batchData = await ledger.run(
+              wcl,
+              `character.encounterRankings(byBracket:${metric},batched:${chunk.length})`,
+              () => wcl.executeQuery(query, {}, { useCache, cacheTtlSeconds: ONE_HOUR }),
+            );
+            const cd = batchData?.characterData ?? {};
+            for (const cid of chunk) {
+              const lowerName = targets.get(cid);
+              if (!lowerName) continue;
+              const charNode = cd[`c_${cid}`];
+              const matched = matchFightBracketRank(charNode?.encounterRankings, {
+                reportCode,
+                fightId: fightMeta.fightId,
+                fightStartEpochMs: reportStartTime + startTime,
+              });
+              if (!matched) continue;
+              bracketMatchedCount += 1;
+
+              const targetMap = metric === 'hps' ? hpsRankings : dpsRankings;
+              const existing = targetMap.get(lowerName);
+              if (existing) {
+                targetMap.set(lowerName, {
+                  ...existing,
+                  bracketPercent: matched.bracketPercent,
+                  specName: existing.specName ?? matched.specName,
+                  amount: existing.amount > 0 ? existing.amount : (matched.amount ?? existing.amount),
+                  characterId: existing.characterId ?? cid,
+                });
+              } else {
+                const dpsPeer = dpsRankings.get(lowerName);
+                targetMap.set(lowerName, {
+                  metric,
+                  role: metric === 'hps' ? 'healer' : (dpsPeer?.role ?? 'unknown'),
+                  specName: matched.specName ?? dpsPeer?.specName ?? null,
+                  amount: matched.amount ?? 0,
+                  rankPercent: null,
+                  bracketPercent: matched.bracketPercent,
+                  characterId: cid,
+                });
+              }
+            }
+          }
+        };
+
+        try {
+          if (dpsNeedBracket.size > 0) await runBracketBatches(dpsNeedBracket, 'dps');
+          if (hpsNeedBracket.size > 0) await runBracketBatches(hpsNeedBracket, 'hps');
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          bracketErrorNote = ` bracket lookup degraded cleanly (${msg})`;
+        }
+
+        rankingsAvailable = rankingsAvailable || bracketMatchedCount > 0;
+      }
+
+      const bracketSummary = bracketAttemptedCount > 0
+        ? `; byBracket matched ${bracketMatchedCount}/${bracketAttemptedCount} via batched character.encounterRankings(byBracket:true)`
+        : (includeBracketParses ? '; bracketPercent already populated or no characterIds' : '; byBracket skipped');
       rankingsNote = rankingsAvailable
-        ? `Fetched via single per-fight report.rankings query (${dpsRankings.size} dps / ${hpsRankings.size} hps entries; avoids per-character characterRankings DB explosion).`
-        : 'report.rankings returned no character entries for this kill (unranked or pending WCL processing).';
+        ? `Fetched via single per-fight report.rankings query (${dpsRankings.size} dps / ${hpsRankings.size} hps entries${bracketSummary}${bracketErrorNote}).`
+        : `report.rankings returned no character entries for this kill (unranked or pending WCL processing${bracketErrorNote}).`;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       rankingsNote = `report.rankings unavailable (${msg}); degraded cleanly with parse=null.`;
@@ -1093,7 +1326,10 @@ export async function extractFight(
     const specName = dpsParse?.specName
       ?? hpsParse?.specName
       ?? (typeof ci.specName === 'string' ? ci.specName : null);
-    const characterId = dpsParse?.characterId ?? hpsParse?.characterId ?? null;
+    const characterId = dpsParse?.characterId
+      ?? hpsParse?.characterId
+      ?? rankedCharIdByName.get(name.toLowerCase())
+      ?? null;
 
     raiders.push({
       sourceID,
