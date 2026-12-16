@@ -21,11 +21,17 @@ import crypto from 'node:crypto';
 // ---------------------------------------------------------------------------
 
 /** Instance string must match one of INSTANCE_HOSTS keys (validated at runtime). */
-type WCLInstance = keyof typeof INSTANCE_HOSTS;
+export type WCLInstance = keyof typeof INSTANCE_HOSTS;
 
-interface WCLServiceOptions {
+export interface WCLServiceOptions {
   instance?: string;
   cacheDir?: string;
+  /** Override the assignable cooldown spell map (spellId -> name) used by getCommunityPulls. */
+  cooldownSpells?: Record<number, string>;
+  /** Override path to a skills JSON file ({ spells: Record<string, string> }). */
+  skillsFile?: string;
+  /** Optional fetch implementation override (for unit tests). */
+  fetch?: typeof fetch;
 }
 
 interface Token {
@@ -34,11 +40,14 @@ interface Token {
   expires_at: number;
 }
 
-interface RateLimit {
+export interface RateLimit {
   pointsSpent: number;
   limit: number;
   resetIn: number;
   ratio: number;
+  databasePointsSpent: number | null;
+  databaseLimit: number | null;
+  databaseRatio: number | null;
 }
 
 interface RequestOptions {
@@ -106,15 +115,58 @@ const TOKEN_URL = 'https://www.warcraftlogs.com/oauth/token';
 
 // MoP classic is the default instance for this project (see wcl skill:
 // mop -> classic -> classic.warcraftlogs.com). Override with $WCL_INSTANCE.
-const INSTANCE_HOSTS = {
+export const INSTANCE_HOSTS = {
   retail: 'https://www.warcraftlogs.com',
   classic: 'https://classic.warcraftlogs.com',
   fresh: 'https://fresh.warcraftlogs.com',
   vanilla: 'https://vanilla.warcraftlogs.com',
   sod: 'https://sod.warcraftlogs.com',
+  forever: 'https://forever.warcraftlogs.com',
+} as const;
+
+export const INSTANCE_DESCRIPTIONS: Record<WCLInstance, string> = {
+  retail: 'World of Warcraft Retail (Midnight)',
+  classic: 'Mists of Pandaria Classic',
+  fresh: 'WoW Classic Fresh',
+  vanilla: 'WoW Classic Era (Vanilla)',
+  sod: 'WoW Classic Season of Discovery',
+  forever: 'World of Warcraft: Forever',
 };
 
-const RATE_LIMIT_FIELD = 'rateLimitData { pointsSpentThisHour limitPerHour pointsResetIn }';
+const INSTANCE_SKILLS_FILES: Record<WCLInstance, string> = {
+  retail: 'mop_skills.json',
+  classic: 'mop_skills.json',
+  fresh: 'forever_skills.json',
+  vanilla: 'forever_skills.json',
+  sod: 'forever_skills.json',
+  forever: 'forever_skills.json',
+};
+
+export const FOREVER_OPT_IN_URL = 'https://forever.warcraftlogs.com/profile';
+
+/** Resolve a WCL instance name into its host and human-readable game description. */
+export function describeWCLInstance(instanceName?: string): {
+  instance: WCLInstance;
+  hostUrl: string;
+  host: string;
+  description: string;
+} {
+  const raw = instanceName || process.env.WCL_INSTANCE || 'classic';
+  if (!(raw in INSTANCE_HOSTS)) {
+    throw new WCLServiceError('BAD_INPUT', `unknown WCL instance: ${raw}`,
+      `one of: ${Object.keys(INSTANCE_HOSTS).join(', ')}`);
+  }
+  const instance = raw as WCLInstance;
+  const hostUrl = INSTANCE_HOSTS[instance];
+  return {
+    instance,
+    hostUrl,
+    host: hostUrl.replace(/^https?:\/\//, ''),
+    description: INSTANCE_DESCRIPTIONS[instance],
+  };
+}
+
+const RATE_LIMIT_FIELD = 'rateLimitData { pointsSpentThisHour limitPerHour pointsResetIn databasePointsSpentThisHour databaseLimitPerHour }';
 
 const QUOTA_WARN_RATIO = 0.8;
 const QUOTA_REFUSE_RATIO = 0.95;
@@ -133,17 +185,22 @@ const DAMAGE_WINDOW_MS = 5000;
 const ALIGN_BEFORE_MS = 2000;
 const ALIGN_AFTER_MS = 5000;
 
-// Loading the full set of hardcoded spell IDs is deliberately avoided — the
-// authoritative assignable-spell list (id -> name) lives in src/data/mop_skills.json.
-let COOLDOWN_SPELLS: Record<number, string> = {};
-try {
-  const skillsFile = path.join(import.meta.dirname, '..', 'data', 'mop_skills.json');
-  const skillsData = JSON.parse(fs.readFileSync(skillsFile, 'utf8'));
-  COOLDOWN_SPELLS = (skillsData.spells ?? {}) as Record<number, string>;
-} catch (e) {
-  console.warn(`[wcl] could not load assignable spell list from mop_skills.json: ${errMsg(e)}`);
+// Load per-instance assignable-spell list (id -> name) from src/data/*_skills.json.
+function loadCooldownSpells(skillsFile: string): Record<number, string> {
+  try {
+    const skillsData = JSON.parse(fs.readFileSync(skillsFile, 'utf8'));
+    const raw = (skillsData.spells ?? {}) as Record<string, string>;
+    const spells: Record<number, string> = {};
+    for (const [id, name] of Object.entries(raw)) {
+      const num = Number(id);
+      if (!Number.isNaN(num)) spells[num] = name;
+    }
+    return spells;
+  } catch (e) {
+    console.warn(`[wcl] could not load assignable spell list from ${path.basename(skillsFile)}: ${errMsg(e)}`);
+    return {};
+  }
 }
-const COOLDOWN_IDS = new Set(Object.keys(COOLDOWN_SPELLS).map(Number));
 
 // ---------------------------------------------------------------------------
 // Errors
@@ -168,13 +225,15 @@ class WCLServiceError extends Error {
 // Queries
 // ---------------------------------------------------------------------------
 
-// One probe per report: fights + actors + abilities. Keyed on $code alone so
-// the disk cache serves every fight and every consumer from a single API call.
+// One probe per report: fights (including HP/phase transitions) + phases + actors + abilities.
+// Keyed on $code alone so the disk cache serves every fight and every consumer from a single API call.
+// Note: Report.phases does not double-charge API points when fights are already loaded.
 const REPORT_PROBE_QUERY = /* GraphQL */ `
   query ReportProbe($code: String!) {
     reportData {
       report(code: $code) {
-        fights { id name startTime endTime encounterID kill difficulty }
+        fights { id name startTime endTime encounterID kill difficulty bossPercentage fightPercentage lastPhase phaseTransitions { id startTime } }
+        phases { encounterID separatesWipes phases { id name isIntermission } }
         masterData {
           actors { id name type subType petOwner }
           abilities { gameID name }
@@ -230,29 +289,60 @@ class WCLService {
   private readonly clientId: string | undefined;
   private readonly clientSecret: string | undefined;
   private readonly instance: WCLInstance;
+  private readonly hostUrl: string;
   private readonly endpoint: string;
   private readonly cacheDir: string;
+  private readonly fetchImpl: typeof fetch;
+  private readonly cooldownSpells: Record<number, string>;
+  private readonly cooldownIds: Set<number>;
   private rateLimit: RateLimit | null = null;
   private token: Token | null = null;
 
   constructor(clientId: string | undefined, clientSecret: string | undefined, options: WCLServiceOptions = {}) {
     this.clientId = clientId;
     this.clientSecret = clientSecret;
-    const instanceName = options.instance || process.env.WCL_INSTANCE || 'classic';
-    if (!(instanceName in INSTANCE_HOSTS)) {
-      throw new WCLServiceError('BAD_INPUT', `unknown WCL instance: ${instanceName}`,
-        `one of: ${Object.keys(INSTANCE_HOSTS).join(', ')}`);
-    }
-    this.instance = instanceName as WCLInstance;
-    this.endpoint = `${INSTANCE_HOSTS[this.instance]}/api/v2/client`;
+    const desc = describeWCLInstance(options.instance);
+    this.instance = desc.instance;
+    this.hostUrl = desc.hostUrl;
+    this.endpoint = `${this.hostUrl}/api/v2/client`;
     this.cacheDir = options.cacheDir || path.join(import.meta.dirname, '..', '..', '.cache', 'wcl');
+    this.fetchImpl = options.fetch ?? fetch;
     this.rateLimit = null;
+
+    if (options.cooldownSpells) {
+      this.cooldownSpells = { ...options.cooldownSpells };
+    } else {
+      const skillsPath = options.skillsFile
+        || path.join(import.meta.dirname, '..', 'data', INSTANCE_SKILLS_FILES[this.instance]);
+      this.cooldownSpells = loadCooldownSpells(skillsPath);
+    }
+    this.cooldownIds = new Set(Object.keys(this.cooldownSpells).map(Number));
 
     if (!this.clientId || !this.clientSecret || /your_/.test(this.clientId) || /your_/.test(this.clientSecret)) {
       console.warn('WCL credentials missing or placeholder — real WCL calls will fail (set WCL_CLIENT_ID / WCL_CLIENT_SECRET in .env).');
     }
 
     fs.mkdirSync(path.join(this.cacheDir, 'keys'), { recursive: true });
+  }
+
+  getInstance(): WCLInstance {
+    return this.instance;
+  }
+
+  getHost(): string {
+    return this.hostUrl;
+  }
+
+  getEndpoint(): string {
+    return this.endpoint;
+  }
+
+  getRateLimit(): RateLimit | null {
+    return this.rateLimit ? { ...this.rateLimit } : null;
+  }
+
+  getCooldownSpells(): Readonly<Record<number, string>> {
+    return this.cooldownSpells;
   }
 
   // -- auth ----------------------------------------------------------------
@@ -282,7 +372,7 @@ class WCLService {
 
     let res: Response;
     try {
-      res = await fetch(TOKEN_URL, {
+      res = await this.fetchImpl(TOKEN_URL, {
         method: 'POST',
         headers: { 'content-type': 'application/x-www-form-urlencoded' },
         body,
@@ -342,13 +432,22 @@ class WCLService {
   // -- core request --------------------------------------------------------
 
   private _trackRateLimit(root: Record<string, any> | null | undefined): void {
-    const d = root && root.rateLimitData;
+    const d = (root && root.data && root.data.rateLimitData) || (root && root.rateLimitData);
     if (!d || typeof d.limitPerHour !== 'number') return;
+    const hasDb = typeof d.databaseLimitPerHour === 'number' && typeof d.databasePointsSpentThisHour === 'number';
+    const databaseLimit = hasDb ? d.databaseLimitPerHour : null;
+    const databasePointsSpent = hasDb ? d.databasePointsSpentThisHour : null;
+    const databaseRatio = hasDb
+      ? (d.databaseLimitPerHour === 0 ? 0 : d.databasePointsSpentThisHour / d.databaseLimitPerHour)
+      : null;
     this.rateLimit = {
       pointsSpent: d.pointsSpentThisHour,
       limit: d.limitPerHour,
       resetIn: d.pointsResetIn ?? 0,
       ratio: d.limitPerHour === 0 ? 0 : d.pointsSpentThisHour / d.limitPerHour,
+      databasePointsSpent,
+      databaseLimit,
+      databaseRatio,
     };
   }
 
@@ -361,13 +460,22 @@ class WCLService {
         `wait ${rl.resetIn}s or pass { force: true }`,
         rl);
     }
+    if (rl.databaseRatio !== null && rl.databaseRatio >= QUOTA_REFUSE_RATIO) {
+      throw new WCLServiceError('QUOTA_LOW',
+        `WCL database rate limit at ${(rl.databaseRatio * 100).toFixed(1)}% (${rl.databasePointsSpent}/${rl.databaseLimit})`,
+        `wait ${rl.resetIn}s or pass { force: true }`,
+        rl);
+    }
     if (rl.ratio >= QUOTA_WARN_RATIO) {
       console.warn(`WCL rate limit at ${(rl.ratio * 100).toFixed(1)}% (${rl.pointsSpent}/${rl.limit})`);
+    }
+    if (rl.databaseRatio !== null && rl.databaseRatio >= QUOTA_WARN_RATIO) {
+      console.warn(`WCL database rate limit at ${(rl.databaseRatio * 100).toFixed(1)}% (${rl.databasePointsSpent}/${rl.databaseLimit})`);
     }
   }
 
   private async _doFetch(url: string, token: string, query: string, variables: Record<string, unknown>): Promise<Response> {
-    return fetch(url, {
+    return this.fetchImpl(url, {
       method: 'POST',
       headers: {
         authorization: `Bearer ${token}`,
@@ -399,6 +507,21 @@ class WCLService {
       }
     }
 
+    if (res.status === 401) {
+      const text = await res.text().catch(() => '');
+      let message = `HTTP 401: ${text.slice(0, 200)}`;
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed && typeof parsed.error === 'string' && parsed.error.length > 0) {
+          message = parsed.error;
+        }
+      } catch { /* non-JSON 401 body */ }
+      const isForeverOptIn = this.instance === 'forever' || /forever\.warcraftlogs\.com\/profile/i.test(text);
+      const hint = isForeverOptIn
+        ? `opt your API key into the new API rate limits at ${FOREVER_OPT_IN_URL}`
+        : 'check WCL_CLIENT_ID / WCL_CLIENT_SECRET or re-authenticate';
+      throw new WCLServiceError('NOT_AUTHENTICATED', message, hint);
+    }
     if (res.status === 429) {
       const retryAfter = res.headers.get('retry-after');
       throw new WCLServiceError('RATE_LIMITED', 'WCL returned 429 Too Many Requests',
@@ -756,7 +879,7 @@ class WCLService {
           dataType: 'Casts', start, end, hostility: 'Friendlies',
         });
         const cdCasts = friendlyCasts.events.filter((e): e is CastEvent =>
-          e.type === 'cast' && COOLDOWN_IDS.has(e.abilityGameID));
+          e.type === 'cast' && this.cooldownIds.has(e.abilityGameID));
 
         // Align each cooldown cast to its nearest boss cast within the window.
         const events: CommunityPullEvent[] = [];
@@ -774,7 +897,7 @@ class WCLService {
             events.push({
               timestamp: cc.timestamp,
               type: 'cast',
-              abilityName: COOLDOWN_SPELLS[cc.abilityGameID] || abilityNames.get(cc.abilityGameID) || `Ability ${cc.abilityGameID}`,
+              abilityName: this.cooldownSpells[cc.abilityGameID] || abilityNames.get(cc.abilityGameID) || `Ability ${cc.abilityGameID}`,
               context: abilityNames.get(best.abilityGameID) ?? `Ability ${best.abilityGameID}`,
             });
           }
