@@ -383,9 +383,9 @@ See **§6 Drift, Refresh & Policy-Separation Model** below for the complete vers
 
 ---
 
-## 5. Draft Data-Shape Notes for G3 (#70) & T5 Tool Spec
+## 5. Data-Shape Notes & Implemented Artifacts (T10 / #81)
 
-> **Status: DRAFT (intentionally not locked here).** The machine-readable file (`src/data/forever-standards.json`) will be shaped on the tool spec ticket (T5) once G3 [#70](https://github.com/bffs-wow/assignments/issues/70) locks the guild's minimum line and WCL `CombatantInfo` / `Buffs` matching rules.
+> **Status: IMPLEMENTED (2026-12-16, T10 / #81, per G3 #70).** The machine-readable research catalog (`src/data/forever-standards.json`), dated guild enforcement policy (`src/data/forever-policy.json`), and Valibot-validated loader/lookup module (`src/shared/forever-standards.ts`) are now committed and validated by unit tests (`test/unit/forever-standards.test.ts`). Follow **§6** below whenever refreshing standards or adjusting guild enforcement policy.
 
 Recommended structure considerations surfaced by this research:
 1. **Allowlists per slot, not single IDs:** Because WCL `CombatantInfo` reports permanent enchant IDs (`permanentEnchant`) and several valid enchants exist per tier (e.g., `Mystic Rugged Armor Kit` vs `Greater Stats` vs `Major Intellect` on Chest; `Crusader` vs `Fiery Weapon` on Prot Pal MH), model each `(class, spec, slot)` with tiered allowlists: `{ minimum: number[], good: number[], bis: number[], exemptBelowIlvl?: number, phaseExempt?: boolean }`.
