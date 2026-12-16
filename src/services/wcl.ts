@@ -356,15 +356,35 @@ class WCLService {
 
   // -- auth ----------------------------------------------------------------
 
-  private async _ensureToken(): Promise<string> {
-    const tokenFile = path.join(this.cacheDir, 'token.json');
-    let token: Token | null = this.token;
-    if (!token) {
-      try { token = JSON.parse(fs.readFileSync(tokenFile, 'utf8')); } catch { token = null; }
-    }
-    if (token && token.expires_at - Date.now() > 60_000) {
-      this.token = token;
-      return token.access_token;
+  private _tokenFilePath(): string {
+    const clientHash = crypto
+      .createHash('sha1')
+      .update(this.clientId ?? '')
+      .digest('hex')
+      .slice(0, 8);
+    return path.join(this.cacheDir, `token-${this.instance}-${clientHash}.json`);
+  }
+
+  getTokenCachePath(): string {
+    return this._tokenFilePath();
+  }
+
+  private _invalidateToken(): void {
+    this.token = null;
+    try { fs.rmSync(this._tokenFilePath(), { force: true }); } catch { /* non-fatal */ }
+  }
+
+  private async _ensureToken({ forceRefresh = false }: { forceRefresh?: boolean } = {}): Promise<{ accessToken: string; fromCache: boolean }> {
+    const tokenFile = this._tokenFilePath();
+    if (!forceRefresh) {
+      let token: Token | null = this.token;
+      if (!token) {
+        try { token = JSON.parse(fs.readFileSync(tokenFile, 'utf8')); } catch { token = null; }
+      }
+      if (token && token.expires_at - Date.now() > 60_000) {
+        this.token = token;
+        return { accessToken: token.access_token, fromCache: true };
+      }
     }
 
     if (!this.clientId || !this.clientSecret || /your_/.test(this.clientId) || /your_/.test(this.clientSecret)) {
@@ -401,14 +421,14 @@ class WCLService {
     if (!json.access_token) {
       throw new WCLServiceError('NOT_AUTHENTICATED', 'token endpoint returned no access_token');
     }
-    token = {
+    const token: Token = {
       access_token: json.access_token,
       token_type: json.token_type || 'Bearer',
       expires_at: Date.now() + (json.expires_in || 3600) * 1000,
     };
     this.token = token;
     try { fs.writeFileSync(tokenFile, JSON.stringify(token), { mode: 0o600 }); } catch { /* non-fatal */ }
-    return token.access_token;
+    return { accessToken: token.access_token, fromCache: false };
   }
 
   // -- cache ---------------------------------------------------------------
@@ -517,7 +537,7 @@ class WCLService {
 
     const appBefore = this.rateLimit ? this.rateLimit.pointsSpent : null;
     const dbBefore = this.rateLimit ? this.rateLimit.databasePointsSpent : null;
-    const token = await this._ensureToken();
+    let { accessToken: token, fromCache: tokenFromCache } = await this._ensureToken();
 
     // Network failure and 5xx get one retry after a short backoff.
     let res: Response;
@@ -532,13 +552,31 @@ class WCLService {
       }
     }
 
+    // Stale cached token (disk or memory): invalidate cache, force-mint a fresh
+    // token, and retry the GraphQL request once before surfacing 401.
+    if (res.status === 401 && tokenFromCache) {
+      this._invalidateToken();
+      const fresh = await this._ensureToken({ forceRefresh: true });
+      token = fresh.accessToken;
+      tokenFromCache = false;
+      try {
+        res = await this._doFetch(this.endpoint, token, query, variables);
+      } catch (e) {
+        throw new WCLServiceError('NETWORK_ERROR', `network failure on 401 retry: ${errMsg(e)}`, 'transient — retry');
+      }
+    }
+
     if (res.status === 401) {
+      // Do not leave a rejected token cached on disk/memory.
+      this._invalidateToken();
       const text = await res.text().catch(() => '');
       let message = `HTTP 401: ${text.slice(0, 200)}`;
       try {
         const parsed = JSON.parse(text);
         if (parsed && typeof parsed.error === 'string' && parsed.error.length > 0) {
           message = parsed.error;
+        } else if (parsed && typeof parsed.message === 'string' && parsed.message.length > 0) {
+          message = parsed.message;
         }
       } catch { /* non-JSON 401 body */ }
       const isForeverOptIn = this.instance === 'forever' || /forever\.warcraftlogs\.com\/profile/i.test(text);

@@ -423,3 +423,115 @@ test('WCLExplorer copy defaults to WoW Forever and reflects active WCL instance'
   assert.match(classicCopy.toolDescription, /classic\.warcraftlogs\.com — WoW Classic/);
   assert.match(classicCopy.systemPrompt, /classic\.warcraftlogs\.com — WoW Classic/);
 });
+
+test('T12: WCLService invalidates stale disk-cached token on 401, re-mints fresh token, and succeeds on retry', async (t) => {
+  const cacheDir = makeTempCache(t);
+  const authHeaders: string[] = [];
+  let tokenMints = 0;
+
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.endsWith('/oauth/token')) {
+      tokenMints += 1;
+      return jsonResponse({ access_token: `fresh-token-${tokenMints}`, token_type: 'Bearer', expires_in: 3600 });
+    }
+    const headers = init?.headers as Record<string, string> | undefined;
+    const auth = headers?.authorization ?? '';
+    authHeaders.push(auth);
+    if (auth === 'Bearer stale-disk-token') {
+      return jsonResponse({ message: 'Unauthenticated.' }, 401);
+    }
+    return jsonResponse({
+      data: {
+        worldData: { expansions: [{ id: 3000, name: 'WoW: Forever' }] },
+        rateLimitData: {
+          pointsSpentThisHour: 1,
+          limitPerHour: 1000,
+          pointsResetIn: 3500,
+          databasePointsSpentThisHour: 0,
+          databaseLimitPerHour: 250,
+        },
+      },
+    });
+  };
+
+  const svc = new WCLService('client-abc', 'secret-xyz', {
+    instance: 'forever',
+    cacheDir,
+    fetch: fetchImpl,
+  });
+
+  // Seed a non-expired stale token directly into the instance+client token cache file.
+  const tokenPath = svc.getTokenCachePath();
+  fs.writeFileSync(tokenPath, JSON.stringify({
+    access_token: 'stale-disk-token',
+    token_type: 'Bearer',
+    expires_at: Date.now() + 3_600_000,
+  }));
+
+  const data = await svc.executeQuery('query { worldData { expansions { id name } } }', {}, { useCache: false });
+  assert.deepStrictEqual(data.worldData.expansions, [{ id: 3000, name: 'WoW: Forever' }]);
+
+  // First GraphQL call used the stale cached token, got 401, re-minted once, and succeeded on retry.
+  assert.equal(tokenMints, 1);
+  assert.deepStrictEqual(authHeaders, ['Bearer stale-disk-token', 'Bearer fresh-token-1']);
+
+  // Token file on disk was refreshed with the new token.
+  const saved = JSON.parse(fs.readFileSync(tokenPath, 'utf8'));
+  assert.equal(saved.access_token, 'fresh-token-1');
+});
+
+test('T12: WCLService throws NOT_AUTHENTICATED with opt-in hint on persistent 401 after single retry and clears token cache', async (t) => {
+  const cacheDir = makeTempCache(t);
+  let tokenMints = 0;
+  let gqlCalls = 0;
+
+  const fetchImpl: typeof fetch = async (input) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.endsWith('/oauth/token')) {
+      tokenMints += 1;
+      return jsonResponse({ access_token: `fresh-token-${tokenMints}`, token_type: 'Bearer', expires_in: 3600 });
+    }
+    gqlCalls += 1;
+    return jsonResponse({ message: 'Unauthenticated.' }, 401);
+  };
+
+  const svc = new WCLService('client-abc', 'secret-xyz', {
+    instance: 'forever',
+    cacheDir,
+    fetch: fetchImpl,
+  });
+
+  // Seed a stale cached token on disk so the retry path triggers once, then fails persistently.
+  const tokenPath = svc.getTokenCachePath();
+  fs.writeFileSync(tokenPath, JSON.stringify({
+    access_token: 'stale-disk-token',
+    token_type: 'Bearer',
+    expires_at: Date.now() + 3_600_000,
+  }));
+
+  await assert.rejects(
+    () => svc.executeQuery('query { rateLimitData { limitPerHour } }', {}, { useCache: false }),
+    (err: unknown) => err instanceof WCLServiceError
+      && err.code === 'NOT_AUTHENTICATED'
+      && err.message === 'Unauthenticated.'
+      && String(err.hint ?? '').includes(FOREVER_OPT_IN_URL),
+  );
+
+  // Retried exactly once (2 GraphQL calls, 1 fresh token mint) and did not leave rejected token on disk.
+  assert.equal(tokenMints, 1);
+  assert.equal(gqlCalls, 2);
+  assert.equal(fs.existsSync(tokenPath), false);
+});
+
+test('T12: WCLService keys token cache path by instance and clientId', (t) => {
+  const cacheDir = makeTempCache(t);
+  const s1 = new WCLService('client-1', 'secret', { instance: 'forever', cacheDir });
+  const s2 = new WCLService('client-2', 'secret', { instance: 'forever', cacheDir });
+  const s3 = new WCLService('client-1', 'secret', { instance: 'classic', cacheDir });
+
+  assert.notEqual(s1.getTokenCachePath(), s2.getTokenCachePath());
+  assert.notEqual(s1.getTokenCachePath(), s3.getTokenCachePath());
+  assert.match(path.basename(s1.getTokenCachePath()), /^token-forever-[0-9a-f]{8}\.json$/);
+  assert.match(path.basename(s3.getTokenCachePath()), /^token-classic-[0-9a-f]{8}\.json$/);
+});
