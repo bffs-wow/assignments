@@ -26,18 +26,31 @@ export interface Handlers {
   review: (opts: CliOptions) => void | Promise<void>;
   refine: (opts: CliOptions) => void | Promise<void>;
   explore: (opts: CliOptions) => void | Promise<void>;
+  discover: (opts: CliOptions) => void | Promise<void>;
+  raidersList: (opts: CliOptions) => void | Promise<void>;
+  raidersAdd: (opts: CliOptions) => void | Promise<void>;
 }
 
 // Strict integer coercion: rejects "1.5" and "abc" outright instead of letting
 // parseInt silently produce NaN/truncation (the old manual parser turned such
 // values into a misleading "missing required input" error).
-function parseFightId(value: string): number {
+function parseStrictInt(value: string): number {
   const n = Number.parseInt(value, 10);
   if (Number.isNaN(n) || String(n) !== value.trim()) {
     throw new InvalidArgumentError('must be an integer');
   }
   return n;
 }
+
+function parsePositiveInt(value: string): number {
+  const n = parseStrictInt(value);
+  if (n <= 0) {
+    throw new InvalidArgumentError('must be a positive integer');
+  }
+  return n;
+}
+
+const parseFightId = parseStrictInt;
 
 // Fresh Option per command: a shared Option instance is stateful in commander.
 function instanceOption(): Option {
@@ -129,6 +142,37 @@ export function createProgram(handlers: Handlers): Command {
     .addOption(instanceOption())
     .addOption(stateOption())
     .action((opts) => handlers.explore(opts));
+
+  program
+    .command('discover')
+    .description('Discover WCL reports across known raiders and select the most-complete logs per night/boss/split')
+    .option('-r, --report <code>', 'Manual override: target a specific report code, bypassing raider union & selection')
+    .option('-n, --night <YYYY-MM-DD>', 'Restrict selection to a single raid night')
+    .option('--limit <n>', 'Max recentReports fetched per raider (default: 20)', parsePositiveInt)
+    .option('--no-cache', 'Bypass WCL disk cache and fetch fresh responses')
+    .addOption(instanceOption())
+    .addOption(stateOption())
+    .action((opts) => handlers.discover(opts));
+
+  const raiders = program
+    .command('raiders')
+    .description('Manage known raiders in raiders.json used for WCL report discovery');
+
+  raiders
+    .command('list')
+    .description('List known raiders (seeds raiders.json from defaults if absent)')
+    .addOption(stateOption())
+    .action((opts) => handlers.raidersList(opts));
+
+  raiders
+    .command('add')
+    .description('Add or update a known raider in raiders.json')
+    .requiredOption('--id <id>', 'Warcraft Logs character id', parsePositiveInt)
+    .requiredOption('--name <name>', 'Character name')
+    .option('--class <className>', 'Character class (optional)')
+    .option('--spec <spec>', 'Character spec (optional)')
+    .addOption(stateOption())
+    .action((opts) => handlers.raidersAdd(opts));
 
   return program;
 }

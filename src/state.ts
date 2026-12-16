@@ -17,6 +17,8 @@ export const ARTIFACTS = {
   community: 'community_strategy.md',
   assignments: 'assignments.json',
   tsv: 'assignments.tsv',
+  raiders: 'raiders.json',
+  discovery: 'discovery.json',
 } as const;
 
 export class StateError extends Error {
