@@ -1,0 +1,1138 @@
+/**
+ * Per-fight WCL extraction module (ADR-0002 / Issue #80 T9).
+ *
+ * Productionizes the T7 extraction contract against WCLService (forever host):
+ *   1. Report probe (fights + masterData actors/abilities) — cached 7d by code.
+ *   2. events(CombatantInfo) — all raiders' gear, enchants, and pre-pull auras
+ *      in a single query (~1 app pt, 0 DB pts). No gem checks in WoW Forever.
+ *   3. events(Casts, Friendlies) — per-raider cast counts + in-combat consumable
+ *      usage (potions, runes, healthstones, explosives, utility).
+ *   4. table(Debuffs, Enemies), table(Buffs, Friendlies), table(Debuffs, Friendlies),
+ *      and optional events(Debuffs, Friendlies) — raid debuff/buff uptimes and
+ *      per-raider debuff attribution.
+ *   5. events(Deaths) — deaths per player with relative timestamp and killer.
+ *   6. Batched gameData.enchant lookup — resolves all unique permanent &
+ *      temporary enchant IDs in 1 query (~1 app pt, 0 DB pts).
+ *   7. Optional report.rankings (kills only, NEVER per-character characterRankings)
+ *      — cheap per-fight DPS/parse percentile, cached 1h, gracefully degraded if
+ *      empty or unavailable.
+ *
+ * All raw WCL responses reuse WCLService's disk cache (7d for immutable report
+ * data, 1h for rankings), so re-extraction costs 0 API points and 0 network calls.
+ *
+ * This module extracts RAW FACTS and clearly-labeled factual observations only —
+ * it does NOT hard-code guild thresholds or standards (owned by G3 #70 + R4).
+ */
+import type WCLService from '../services/wcl.ts';
+import { WCLServiceError } from '../services/wcl.ts';
+import {
+  COSMETIC_SLOT_INDICES,
+  EXTRACTION_SCHEMA_VERSION,
+  GEAR_SLOT_NAMES,
+} from './types.ts';
+import type {
+  AbilityCastCount,
+  AuraUptimeFact,
+  ConsumableCastFact,
+  ConsumableCategory,
+  CostLedgerEntry,
+  DeathFact,
+  DetectedBuffObservation,
+  ExtractedFightMetadata,
+  ExtractedRaider,
+  ExtractionCostLedger,
+  FightExtractionResult,
+  GearGemFact,
+  GearSlotFact,
+  PrePullAuraFact,
+  RaiderDebuffFact,
+  RaiderDerivedObservations,
+  RaiderParseFact,
+} from './types.ts';
+
+// ---------------------------------------------------------------------------
+// Constants & Known WoW Forever / Classic Spell IDs (observation helpers only)
+// ---------------------------------------------------------------------------
+
+const RATE_LIMIT_FIELD =
+  'rateLimitData { pointsSpentThisHour limitPerHour pointsResetIn databasePointsSpentThisHour databaseLimitPerHour }';
+
+const SEVEN_DAYS = 7 * 24 * 3600;
+const ONE_HOUR = 3600;
+const EVENT_PAGE_LIMIT = 10000;
+const ENCHANT_BATCH_SIZE = 100;
+
+/**
+ * Forever Well Fed XP Boost aura (present on 20/20 raiders in T7 probe whenever
+ * any food is active, and also standalone). Excluded from combat food detection
+ * so XP-only buffs are never mistaken for stat food.
+ */
+export const WELL_FED_XP_BOOST_SPELL_ID = 1243969;
+
+/** Known Classic + WoW Forever Flask aura spell IDs (non-exhaustive; name fallback catches new patch flasks). */
+export const KNOWN_FLASK_AURA_IDS: ReadonlySet<number> = new Set([
+  17624, // Flask of Petrification
+  17626, // Flask of the Titans
+  17627, // Flask of Distilled Wisdom
+  17628, // Flask of Supreme Power
+  17629, // Flask of Chromatic Resistance
+]);
+
+/** Known Forever combat Well Fed aura spell IDs observed in T7 live probe. */
+export const KNOWN_COMBAT_FOOD_AURA_IDS: ReadonlySet<number> = new Set([
+  1248406,
+  1248420,
+  1248422,
+  1249520,
+  1249523,
+  1249927,
+  18192, // Grilled Squid / Classic Well Fed
+  18194, // Nightfin Soup
+  22730, // Runn Tum Tuber Surprise
+  24799, // Smoked Desert Dumplings / Well Fed
+  25661, // Dirge's Kickin' Chimaerok Chops
+]);
+
+/** Known Classic + Forever elixir/alcohol/world-buff-adjacent pre-pull consumable aura IDs. */
+export const KNOWN_ELIXIR_AURA_IDS: ReadonlySet<number> = new Set([
+  11334, // Elixir of Greater Agility
+  11348, // Elixir of Superior Defense
+  11371, // Gift of Arthas
+  11390, // Arcane Elixir
+  11405, // Elixir of the Giants / Greater Strength
+  11474, // Elixir of Shadow Power
+  17038, // Winterfall Firewater
+  17535, // Elixir of the Sages
+  17537, // Elixir of Brute Force
+  17538, // Elixir of the Mongoose
+  17539, // Greater Arcane Elixir
+  21920, // Elixir of Frost Power
+  22790, // Kreeg's Stout Beatdown
+  22789, // Gordok Green Grog
+  24363, // Mageblood Potion/Elixir
+  25804, // Rumsey Rum Black Label
+  26276, // Elixir of Greater Firepower
+  16323, // Juju Power
+  16329, // Juju Might
+  16326, // Juju Ember
+]);
+
+/** Known in-combat consumable cast spell IDs (T7 Forever probe + Classic staples). */
+export const KNOWN_COMBAT_CONSUMABLE_CASTS: Readonly<Record<number, { category: ConsumableCategory; fallbackName: string }>> = {
+  // WoW Forever burst potions (verified in T7 live probe + R4)
+  1251931: { category: 'potion', fallbackName: 'Superior Spellblasting Potion' },
+  1251932: { category: 'potion', fallbackName: 'Major Spellblasting Potion' },
+  1251940: { category: 'potion', fallbackName: 'Major Frenzy Potion' },
+  1251946: { category: 'potion', fallbackName: "Major Mender's Potion" },
+  // Classic / Forever shared combat potions
+  3169: { category: 'potion', fallbackName: 'Limited Invulnerability Potion' },
+  4941: { category: 'potion', fallbackName: 'Stoneshield Potion' },
+  6615: { category: 'potion', fallbackName: 'Free Action Potion' },
+  17528: { category: 'potion', fallbackName: 'Mighty Rage Potion' },
+  17531: { category: 'potion', fallbackName: 'Major Mana Potion' },
+  17534: { category: 'potion', fallbackName: 'Major Healing Potion' },
+  17540: { category: 'potion', fallbackName: 'Greater Stoneshield Potion' },
+  17543: { category: 'potion', fallbackName: 'Greater Fire Protection Potion' },
+  17544: { category: 'potion', fallbackName: 'Greater Frost Protection Potion' },
+  17546: { category: 'potion', fallbackName: 'Greater Nature Protection Potion' },
+  17548: { category: 'potion', fallbackName: 'Greater Shadow Protection Potion' },
+  17549: { category: 'potion', fallbackName: 'Greater Arcane Protection Potion' },
+  22729: { category: 'potion', fallbackName: 'Major Rejuvenation Potion' },
+  24364: { category: 'potion', fallbackName: 'Living Action Potion' },
+  // Mana runes
+  16666: { category: 'rune', fallbackName: 'Demonic Rune' },
+  27869: { category: 'rune', fallbackName: 'Dark Rune' },
+  // Healthstones
+  11729: { category: 'healthstone', fallbackName: 'Major Healthstone' },
+  11730: { category: 'healthstone', fallbackName: 'Major Healthstone' },
+  11732: { category: 'healthstone', fallbackName: 'Major Healthstone' },
+  // Explosives
+  4064: { category: 'explosive', fallbackName: 'Rough Copper Bomb' },
+  13241: { category: 'explosive', fallbackName: 'Goblin Sapper Charge' },
+  23063: { category: 'explosive', fallbackName: 'Dense Dynamite' },
+  // Utility
+  9512: { category: 'utility', fallbackName: 'Thistle Tea' },
+};
+
+// ---------------------------------------------------------------------------
+// GraphQL Queries
+// ---------------------------------------------------------------------------
+
+const EXTRACT_REPORT_PROBE_QUERY = /* GraphQL */ `
+  query ExtractReportProbe($code: String!) {
+    reportData {
+      report(code: $code) {
+        code
+        title
+        startTime
+        endTime
+        zone { id name }
+        fights {
+          id name startTime endTime encounterID kill difficulty size
+          bossPercentage fightPercentage lastPhase
+        }
+        masterData {
+          actors { id name type subType petOwner }
+          abilities { gameID name }
+        }
+      }
+    }
+    ${RATE_LIMIT_FIELD}
+  }
+`;
+
+const EXTRACT_EVENTS_QUERY = /* GraphQL */ `
+  query ExtractEvents(
+    $code: String!,
+    $fightId: Int!,
+    $dataType: EventDataType!,
+    $start: Float!,
+    $end: Float!,
+    $hostility: HostilityType,
+    $limit: Int!
+  ) {
+    reportData {
+      report(code: $code) {
+        events(
+          fightIDs: [$fightId],
+          dataType: $dataType,
+          startTime: $start,
+          endTime: $end,
+          hostilityType: $hostility,
+          limit: $limit
+        ) {
+          data
+          nextPageTimestamp
+        }
+      }
+    }
+    ${RATE_LIMIT_FIELD}
+  }
+`;
+
+const EXTRACT_TABLE_QUERY = /* GraphQL */ `
+  query ExtractTable(
+    $code: String!,
+    $fightId: Int!,
+    $dataType: TableDataType!,
+    $start: Float!,
+    $end: Float!,
+    $hostility: HostilityType
+  ) {
+    reportData {
+      report(code: $code) {
+        table(
+          fightIDs: [$fightId],
+          dataType: $dataType,
+          startTime: $start,
+          endTime: $end,
+          hostilityType: $hostility
+        )
+      }
+    }
+    ${RATE_LIMIT_FIELD}
+  }
+`;
+
+const EXTRACT_RANKINGS_QUERY = /* GraphQL */ `
+  query ExtractReportRankings($code: String!, $fightId: Int!, $playerMetric: ReportRankingMetricType) {
+    reportData {
+      report(code: $code) {
+        rankings(fightIDs: [$fightId], playerMetric: $playerMetric)
+      }
+    }
+    ${RATE_LIMIT_FIELD}
+  }
+`;
+
+/** Build a deterministic aliased GraphQL query to resolve many enchant IDs in 1 call. */
+export function buildBatchEnchantQuery(ids: number[]): string {
+  const uniqueSorted = [...new Set(ids.filter(id => Number.isInteger(id) && id > 0))].sort((a, b) => a - b);
+  const fields = uniqueSorted.map(id => `e_${id}: enchant(id: ${id}) { id name }`).join('\n      ');
+  return /* GraphQL */ `
+  query BatchEnchants {
+    gameData {
+      ${fields}
+    }
+    ${RATE_LIMIT_FIELD}
+  }
+`;
+}
+
+// ---------------------------------------------------------------------------
+// Options
+// ---------------------------------------------------------------------------
+
+export interface ExtractFightOptions {
+  /** Override raid night date (YYYY-MM-DD), e.g., provided by T8 discovery. */
+  raidNight?: string;
+  /** IANA timezone for deriving raidNight from report+fight timestamps (default: America/New_York). */
+  timeZone?: string;
+  /** Max pages for paginated Casts / Debuffs event streams (default: 4). */
+  maxPages?: number;
+  /** Whether to read/write WCLService disk cache (default: true). */
+  useCache?: boolean;
+  /** Fetch per-raider debuff attribution via events(Debuffs, Friendlies) (default: true). */
+  includeFriendlyDebuffEvents?: boolean;
+  /**
+   * Fetch cheap per-fight rankings via report.rankings (kills only; skipped on wipes).
+   * Default: true. Never uses per-character characterRankings(includeCombatantInfo).
+   */
+  includeRankings?: boolean;
+  /** Also fetch healer HPS rankings in a second report.rankings call (default: false). */
+  includeHealerRankings?: boolean;
+  /** Resolve permanent/temporary enchant IDs via batched gameData.enchant (default: true). */
+  resolveEnchantNames?: boolean;
+  /** Override extraction timestamp (ISO-8601) for deterministic tests. */
+  now?: () => string;
+}
+
+// ---------------------------------------------------------------------------
+// Pure Helpers (exported for direct unit testing)
+// ---------------------------------------------------------------------------
+
+/** Derive YYYY-MM-DD raid night in the given timezone from epoch ms. */
+export function deriveRaidNight(epochMs: number, timeZone = 'America/New_York'): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date(epochMs));
+  const year = parts.find(p => p.type === 'year')?.value ?? '1970';
+  const month = parts.find(p => p.type === 'month')?.value ?? '01';
+  const day = parts.find(p => p.type === 'day')?.value ?? '01';
+  return `${year}-${month}-${day}`;
+}
+
+function round1(n: number): number {
+  return Math.round(n * 10) / 10;
+}
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+function toOptionalPositiveInt(v: unknown): number | null {
+  const n = typeof v === 'string' ? Number(v) : (typeof v === 'number' ? v : NaN);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+/** Parse raw CombatantInfo.gear[] into normalized 19-slot GearSlotFact[]. */
+export function parseGearSlots(
+  rawGear: unknown,
+  enchantCatalog: Readonly<Record<number, string>> = {},
+): GearSlotFact[] {
+  const arr = Array.isArray(rawGear) ? rawGear : [];
+  const slotCount = Math.max(GEAR_SLOT_NAMES.length, arr.length);
+  const slots: GearSlotFact[] = [];
+
+  for (let idx = 0; idx < slotCount; idx++) {
+    const raw = (arr[idx] ?? {}) as Record<string, any>;
+    const itemId = toOptionalPositiveInt(raw.id) ?? 0;
+    const equipped = itemId > 0;
+    const itemLevel = equipped && typeof raw.itemLevel === 'number'
+      ? raw.itemLevel
+      : (equipped && typeof raw.itemLevel === 'string' && !Number.isNaN(Number(raw.itemLevel)) ? Number(raw.itemLevel) : 0);
+    const permanentEnchant = equipped ? toOptionalPositiveInt(raw.permanentEnchant) : null;
+    const temporaryEnchant = equipped ? toOptionalPositiveInt(raw.temporaryEnchant) : null;
+    const onUseEnchant = equipped ? toOptionalPositiveInt(raw.onUseEnchant) : null;
+
+    const rawGems = Array.isArray(raw.gems) ? raw.gems : [];
+    const gems: GearGemFact[] = rawGems
+      .map((g: Record<string, any>) => ({
+        id: toOptionalPositiveInt(g?.id) ?? 0,
+        itemLevel: typeof g?.itemLevel === 'number'
+          ? g.itemLevel
+          : (typeof g?.itemLevel === 'string' && !Number.isNaN(Number(g.itemLevel)) ? Number(g.itemLevel) : null),
+      }))
+      .filter((g: GearGemFact) => g.id > 0);
+
+    slots.push({
+      slotIndex: idx,
+      slotName: GEAR_SLOT_NAMES[idx] ?? `Slot${idx}`,
+      equipped,
+      itemId,
+      itemLevel,
+      permanentEnchant,
+      permanentEnchantName: permanentEnchant !== null ? (enchantCatalog[permanentEnchant] ?? null) : null,
+      temporaryEnchant,
+      temporaryEnchantName: temporaryEnchant !== null ? (enchantCatalog[temporaryEnchant] ?? null) : null,
+      onUseEnchant,
+      gems,
+    });
+  }
+
+  return slots;
+}
+
+/** Classify pre-pull CombatantInfo auras into observational flask/elixir/food buckets. */
+export function classifyPrePullAuras(auras: PrePullAuraFact[]): {
+  detectedFlaskAuras: DetectedBuffObservation[];
+  detectedElixirAuras: DetectedBuffObservation[];
+  detectedFoodAuras: DetectedBuffObservation[];
+  hasWellFedXpBoostOnly: boolean;
+} {
+  const flasks: DetectedBuffObservation[] = [];
+  const elixirs: DetectedBuffObservation[] = [];
+  const foods: DetectedBuffObservation[] = [];
+  let sawXpBoost = false;
+
+  for (const aura of auras) {
+    const id = aura.abilityId;
+    const name = aura.name;
+    const lower = name.toLowerCase();
+
+    if (id === WELL_FED_XP_BOOST_SPELL_ID || /well fed xp boost/i.test(name)) {
+      sawXpBoost = true;
+      continue;
+    }
+
+    if (KNOWN_FLASK_AURA_IDS.has(id)) {
+      flasks.push({ abilityId: id, name, matchedBy: 'id' });
+      continue;
+    }
+    if (/\bflask\b/i.test(lower) || /^(supreme power|distilled wisdom|chromatic resistance)$/i.test(name.trim())) {
+      flasks.push({ abilityId: id, name, matchedBy: 'name-heuristic' });
+      continue;
+    }
+
+    if (KNOWN_COMBAT_FOOD_AURA_IDS.has(id)) {
+      foods.push({ abilityId: id, name, matchedBy: 'id' });
+      continue;
+    }
+    if (/\bwell fed\b/i.test(lower) || /increased (stamina|spirit|strength|agility|intellect|spell|healing|attack power)/i.test(lower)) {
+      foods.push({ abilityId: id, name, matchedBy: 'name-heuristic' });
+      continue;
+    }
+
+    if (KNOWN_ELIXIR_AURA_IDS.has(id)) {
+      elixirs.push({ abilityId: id, name, matchedBy: 'id' });
+      continue;
+    }
+    if (
+      /\belixir\b/i.test(lower)
+      || /\bfirewater\b/i.test(lower)
+      || /\bjuju\b/i.test(lower)
+      || /\brumsey rum\b/i.test(lower)
+      || /\bgordok green grog\b/i.test(lower)
+      || /\bkreeg'?s stout\b/i.test(lower)
+      || /\bmageblood\b/i.test(lower)
+      || /\bgift of arthas\b/i.test(lower)
+      || /\b(greater arcane|shadow power|nature power|holy power|firepower|greater strength|greater agility|greater defense|greater fortitude)\b/i.test(lower)
+    ) {
+      elixirs.push({ abilityId: id, name, matchedBy: 'name-heuristic' });
+    }
+  }
+
+  return {
+    detectedFlaskAuras: flasks,
+    detectedElixirAuras: elixirs,
+    detectedFoodAuras: foods,
+    hasWellFedXpBoostOnly: sawXpBoost && foods.length === 0,
+  };
+}
+
+/** Detect whether a friendly cast event represents an in-combat consumable. */
+export function classifyConsumableCast(
+  abilityId: number,
+  abilityName: string,
+): { category: ConsumableCategory; matchedBy: 'id' | 'name-heuristic' } | null {
+  const known = KNOWN_COMBAT_CONSUMABLE_CASTS[abilityId];
+  if (known) {
+    return { category: known.category, matchedBy: 'id' };
+  }
+  const lower = abilityName.toLowerCase();
+  if (/\b(demonic|dark) rune\b/.test(lower)) {
+    return { category: 'rune', matchedBy: 'name-heuristic' };
+  }
+  if (/\bhealthstone\b/.test(lower)) {
+    return { category: 'healthstone', matchedBy: 'name-heuristic' };
+  }
+  if (/\b(sapper charge|dynamite|bomb)\b/.test(lower)) {
+    return { category: 'explosive', matchedBy: 'name-heuristic' };
+  }
+  if (/\b(potion|tonic)\b/.test(lower) && !/poison/.test(lower)) {
+    return { category: 'potion', matchedBy: 'name-heuristic' };
+  }
+  if (/\bthistle tea\b/.test(lower)) {
+    return { category: 'utility', matchedBy: 'name-heuristic' };
+  }
+  return null;
+}
+
+/** Parse a WCL table(Buffs|Debuffs) JSON scalar into normalized AuraUptimeFact[]. */
+export function parseAuraTable(tableData: unknown, fightDurationMs: number): AuraUptimeFact[] {
+  const root = (tableData ?? {}) as Record<string, any>;
+  const dataObj = (root.data ?? root) as Record<string, any>;
+  const auras = Array.isArray(dataObj.auras)
+    ? dataObj.auras
+    : (Array.isArray(dataObj.entries) ? dataObj.entries : []);
+
+  const out: AuraUptimeFact[] = [];
+  for (const entry of auras) {
+    if (!entry || typeof entry !== 'object') continue;
+    const abilityId = toOptionalPositiveInt(entry.guid ?? entry.abilityGameID ?? entry.id);
+    if (abilityId === null) continue;
+    const name = typeof entry.name === 'string' && entry.name.length > 0
+      ? entry.name
+      : `Aura ${abilityId}`;
+    const uses = typeof entry.totalUses === 'number'
+      ? entry.totalUses
+      : (typeof entry.uses === 'number' ? entry.uses : 0);
+    const uptimeMs = typeof entry.totalUptime === 'number'
+      ? entry.totalUptime
+      : (typeof entry.uptime === 'number' ? entry.uptime : 0);
+    const uptimePct = fightDurationMs > 0
+      ? round1(Math.min(100, (uptimeMs / fightDurationMs) * 100))
+      : 0;
+    out.push({ abilityId, name, uses, uptimeMs, uptimePct });
+  }
+
+  out.sort((a, b) => (b.uptimePct - a.uptimePct) || (a.abilityId - b.abilityId));
+  return out;
+}
+
+/** Parse WCL report.rankings JSON scalar into a Map keyed by lowercased player name. */
+export function parseReportRankings(
+  rankingsData: unknown,
+  metric: 'dps' | 'hps',
+): Map<string, RaiderParseFact> {
+  const byName = new Map<string, RaiderParseFact>();
+  const root = (rankingsData ?? {}) as Record<string, any>;
+  const entries = Array.isArray(root.data) ? root.data : (Array.isArray(rankingsData) ? rankingsData : []);
+
+  const roleMap: Array<[string, RaiderParseFact['role']]> = [
+    ['tanks', 'tank'],
+    ['healers', 'healer'],
+    ['dps', 'dps'],
+  ];
+
+  for (const fightEntry of entries) {
+    if (!fightEntry || typeof fightEntry !== 'object') continue;
+    const roles = (fightEntry.roles ?? {}) as Record<string, any>;
+    for (const [roleKey, roleLabel] of roleMap) {
+      const chars = Array.isArray(roles[roleKey]?.characters) ? roles[roleKey].characters : [];
+      for (const ch of chars) {
+        if (!ch || typeof ch.name !== 'string') continue;
+        const amount = typeof ch.amount === 'number' ? round1(ch.amount) : 0;
+        const rankPercent = typeof ch.rankPercent === 'number' ? round1(ch.rankPercent) : null;
+        const bracketPercent = typeof ch.bracketPercent === 'number' ? round1(ch.bracketPercent) : null;
+        const specName = typeof ch.spec === 'string' && ch.spec.length > 0 ? ch.spec : null;
+        const characterId = toOptionalPositiveInt(ch.id);
+        byName.set(ch.name.toLowerCase(), {
+          metric,
+          role: roleLabel,
+          specName,
+          amount,
+          rankPercent,
+          bracketPercent,
+          characterId,
+        });
+      }
+    }
+  }
+
+  return byName;
+}
+
+/** Compute purely factual derived observations from raw gear, auras, and deaths. */
+export function deriveRaiderObservations(
+  gear: GearSlotFact[],
+  prePullAuras: PrePullAuraFact[],
+  deaths: DeathFact[],
+): RaiderDerivedObservations {
+  const nonCosmeticEquipped = gear.filter(s => s.equipped && !COSMETIC_SLOT_INDICES.has(s.slotIndex));
+  const ilvlItems = nonCosmeticEquipped.filter(s => s.itemLevel > 0);
+  const avgItemLevel = ilvlItems.length > 0
+    ? round1(ilvlItems.reduce((sum, s) => sum + s.itemLevel, 0) / ilvlItems.length)
+    : null;
+
+  const permanentEnchantCount = nonCosmeticEquipped.filter(s => s.permanentEnchant !== null).length;
+  const temporaryEnchantCount = nonCosmeticEquipped.filter(s => s.temporaryEnchant !== null).length;
+
+  const unenchantedEquippedSlots = nonCosmeticEquipped
+    .filter(s => s.permanentEnchant === null)
+    .map(s => s.slotName);
+
+  const weaponTemporaryEnchants = nonCosmeticEquipped
+    .filter(s => s.temporaryEnchant !== null)
+    .map(s => ({
+      slotIndex: s.slotIndex,
+      slotName: s.slotName,
+      enchantId: s.temporaryEnchant as number,
+      enchantName: s.temporaryEnchantName,
+    }));
+
+  const auraBuckets = classifyPrePullAuras(prePullAuras);
+
+  const rawFlags: string[] = [];
+  if (unenchantedEquippedSlots.length > 0) rawFlags.push('UNENCHANTED_SLOTS_PRESENT');
+  if (weaponTemporaryEnchants.length === 0) rawFlags.push('NO_WEAPON_TEMP_ENCHANT');
+  if (auraBuckets.detectedFlaskAuras.length === 0) rawFlags.push('NO_FLASK_AURA');
+  if (auraBuckets.detectedFoodAuras.length === 0) rawFlags.push('NO_FOOD_AURA');
+  if (auraBuckets.hasWellFedXpBoostOnly) rawFlags.push('WELL_FED_XP_BOOST_ONLY');
+  if (deaths.length > 0) rawFlags.push('HAD_DEATH');
+
+  return {
+    avgItemLevel,
+    equippedSlotCount: nonCosmeticEquipped.length,
+    permanentEnchantCount,
+    temporaryEnchantCount,
+    unenchantedEquippedSlots,
+    weaponTemporaryEnchants,
+    detectedFlaskAuras: auraBuckets.detectedFlaskAuras,
+    detectedElixirAuras: auraBuckets.detectedElixirAuras,
+    detectedFoodAuras: auraBuckets.detectedFoodAuras,
+    hasWellFedXpBoostOnly: auraBuckets.hasWellFedXpBoostOnly,
+    rawFlags,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Cost Ledger Helper
+// ---------------------------------------------------------------------------
+
+class CostLedgerTracker {
+  private readonly entries: CostLedgerEntry[] = [];
+  private appPointsStart: number | null = null;
+  private dbPointsStart: number | null = null;
+
+  async run<T>(
+    wcl: WCLService,
+    label: string,
+    fn: () => Promise<T>,
+  ): Promise<T> {
+    const rlBefore = wcl.getRateLimit();
+    if (this.appPointsStart === null && rlBefore) {
+      this.appPointsStart = rlBefore.pointsSpent;
+      this.dbPointsStart = rlBefore.databasePointsSpent;
+    }
+
+    const result = await fn();
+    const meta = wcl.getLastRequestMeta();
+    const rlAfter = wcl.getRateLimit();
+
+    if (this.appPointsStart === null && meta?.appPointsBefore !== null && meta?.appPointsBefore !== undefined) {
+      this.appPointsStart = meta.appPointsBefore;
+    }
+    if (this.dbPointsStart === null && meta?.dbPointsBefore !== null && meta?.dbPointsBefore !== undefined) {
+      this.dbPointsStart = meta.dbPointsBefore;
+    }
+
+    this.entries.push({
+      label,
+      cached: meta?.cached ?? false,
+      durationMs: meta?.durationMs ?? 0,
+      appPointsDelta: meta?.appPointsDelta ?? null,
+      dbPointsDelta: meta?.dbPointsDelta ?? null,
+      appPointsAfter: meta?.appPointsAfter ?? (rlAfter ? rlAfter.pointsSpent : null),
+      dbPointsAfter: meta?.dbPointsAfter ?? (rlAfter ? rlAfter.databasePointsSpent : null),
+    });
+
+    return result;
+  }
+
+  summarize(wcl: WCLService): ExtractionCostLedger {
+    const rlAfter = wcl.getRateLimit();
+    const appPointsEnd = rlAfter ? rlAfter.pointsSpent : null;
+    const dbPointsEnd = rlAfter ? rlAfter.databasePointsSpent : null;
+
+    let liveQueries = 0;
+    let cacheHits = 0;
+    let sumAppDelta = 0;
+    let sumDbDelta = 0;
+    for (const e of this.entries) {
+      if (e.cached) cacheHits += 1;
+      else liveQueries += 1;
+      if (e.appPointsDelta !== null) sumAppDelta += e.appPointsDelta;
+      if (e.dbPointsDelta !== null) sumDbDelta += e.dbPointsDelta;
+    }
+
+    const totalAppPointsDelta = (this.appPointsStart !== null && appPointsEnd !== null && appPointsEnd >= this.appPointsStart)
+      ? round2(appPointsEnd - this.appPointsStart)
+      : round2(sumAppDelta);
+    const totalDbPointsDelta = (this.dbPointsStart !== null && dbPointsEnd !== null && dbPointsEnd >= this.dbPointsStart)
+      ? round2(dbPointsEnd - this.dbPointsStart)
+      : round2(sumDbDelta);
+
+    return {
+      entries: [...this.entries],
+      totalQueries: this.entries.length,
+      liveQueries,
+      cacheHits,
+      totalAppPointsDelta,
+      totalDbPointsDelta,
+      appPointsStart: this.appPointsStart,
+      appPointsEnd,
+      dbPointsStart: this.dbPointsStart,
+      dbPointsEnd,
+      rateLimitAfter: rlAfter,
+    };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Internal Paginated Event Helper
+// ---------------------------------------------------------------------------
+
+async function fetchPaginatedEvents(
+  wcl: WCLService,
+  ledger: CostLedgerTracker,
+  reportCode: string,
+  fightId: number,
+  params: {
+    dataType: string;
+    start: number;
+    end: number;
+    hostility?: string;
+    maxPages: number;
+    useCache: boolean;
+  },
+): Promise<{ events: Array<Record<string, any>>; pages: number; truncated: boolean }> {
+  const events: Array<Record<string, any>> = [];
+  let cursor = params.start;
+  let pages = 0;
+  let nextPageTimestamp: number | null = null;
+
+  while (pages < params.maxPages) {
+    const label = pages === 0
+      ? `events(${params.dataType}${params.hostility ? `,${params.hostility}` : ''})`
+      : `events(${params.dataType}${params.hostility ? `,${params.hostility}` : ''},p${pages + 1})`;
+    const data = await ledger.run(wcl, label, () =>
+      wcl.executeQuery(EXTRACT_EVENTS_QUERY, {
+        code: reportCode,
+        fightId,
+        dataType: params.dataType,
+        start: cursor,
+        end: params.end,
+        limit: EVENT_PAGE_LIMIT,
+        ...(params.hostility !== undefined ? { hostility: params.hostility } : {}),
+      }, { useCache: params.useCache, cacheTtlSeconds: SEVEN_DAYS }),
+    );
+
+    const page = data?.reportData?.report?.events;
+    if (!page) {
+      throw new WCLServiceError('NOT_FOUND', `no ${params.dataType} events returned for fight ${fightId} in report ${reportCode}`);
+    }
+    if (Array.isArray(page.data)) {
+      events.push(...page.data);
+    }
+    pages += 1;
+    nextPageTimestamp = typeof page.nextPageTimestamp === 'number' ? page.nextPageTimestamp : null;
+    if (nextPageTimestamp === null) break;
+    cursor = nextPageTimestamp;
+  }
+
+  return { events, pages, truncated: nextPageTimestamp !== null };
+}
+
+// ---------------------------------------------------------------------------
+// Public Extraction Entry Point
+// ---------------------------------------------------------------------------
+
+/**
+ * Extract all per-fight facts for a selected (reportCode, fightId) using
+ * WCLService (configured for `forever` by default).
+ */
+export async function extractFight(
+  wcl: WCLService,
+  reportCode: string,
+  fightId: number,
+  options: ExtractFightOptions = {},
+): Promise<FightExtractionResult> {
+  const {
+    timeZone = 'America/New_York',
+    maxPages = 4,
+    useCache = true,
+    includeFriendlyDebuffEvents = true,
+    includeRankings = true,
+    includeHealerRankings = false,
+    resolveEnchantNames = true,
+    now = () => new Date().toISOString(),
+  } = options;
+
+  const ledger = new CostLedgerTracker();
+
+  // 1. Report probe (fights + masterData) — cached 7d keyed on code alone.
+  const probeData = await ledger.run(wcl, 'report.probe(fights+masterData)', () =>
+    wcl.executeQuery(EXTRACT_REPORT_PROBE_QUERY, { code: reportCode }, { useCache, cacheTtlSeconds: SEVEN_DAYS }),
+  );
+  const report = probeData?.reportData?.report;
+  if (!report) {
+    throw new WCLServiceError('NOT_FOUND', `report ${reportCode} not found`);
+  }
+
+  const rawFight = (report.fights ?? []).find((f: { id: number }) => Number(f.id) === Number(fightId));
+  if (!rawFight) {
+    throw new WCLServiceError('NOT_FOUND', `fight ${fightId} not found in report ${reportCode}`);
+  }
+
+  const startTime = Number(rawFight.startTime);
+  const endTime = Number(rawFight.endTime);
+  const durationMs = Math.max(0, endTime - startTime);
+  const reportStartTime = Number(report.startTime ?? 0);
+  const raidNight = options.raidNight ?? deriveRaidNight(reportStartTime + startTime, timeZone);
+
+  const fightMeta: ExtractedFightMetadata = {
+    reportCode,
+    reportTitle: typeof report.title === 'string' ? report.title : null,
+    reportStartTime,
+    zoneId: toOptionalPositiveInt(report.zone?.id),
+    zoneName: typeof report.zone?.name === 'string' ? report.zone.name : null,
+    fightId: Number(rawFight.id),
+    encounterId: Number(rawFight.encounterID ?? 0),
+    encounterName: String(rawFight.name ?? `Encounter ${rawFight.encounterID ?? 0}`),
+    kill: Boolean(rawFight.kill),
+    size: typeof rawFight.size === 'number' ? rawFight.size : null,
+    difficulty: typeof rawFight.difficulty === 'number' ? rawFight.difficulty : null,
+    startTime,
+    endTime,
+    durationMs,
+    durationSec: round1(durationMs / 1000),
+    bossPercentage: typeof rawFight.bossPercentage === 'number' ? rawFight.bossPercentage : null,
+    fightPercentage: typeof rawFight.fightPercentage === 'number' ? rawFight.fightPercentage : null,
+    lastPhase: typeof rawFight.lastPhase === 'number' ? rawFight.lastPhase : null,
+  };
+
+  // Master data lookup maps
+  const actorMap = new Map<number, { id: number; name: string; type: string; subType: string }>();
+  for (const a of (report.masterData?.actors ?? []) as Array<Record<string, any>>) {
+    if (typeof a.id !== 'number') continue;
+    actorMap.set(a.id, {
+      id: a.id,
+      name: String(a.name ?? `Actor ${a.id}`),
+      type: String(a.type ?? ''),
+      subType: String(a.subType ?? 'Unknown'),
+    });
+  }
+  const abilityMap = new Map<number, string>();
+  for (const ab of (report.masterData?.abilities ?? []) as Array<Record<string, any>>) {
+    if (typeof ab.gameID === 'number' && typeof ab.name === 'string') {
+      abilityMap.set(ab.gameID, ab.name);
+    }
+  }
+
+  // 2. CombatantInfo — all raiders' gear, enchants, and pre-pull auras in 1 call.
+  const ciRes = await fetchPaginatedEvents(wcl, ledger, reportCode, fightMeta.fightId, {
+    dataType: 'CombatantInfo',
+    start: startTime,
+    end: endTime,
+    maxPages: 2,
+    useCache,
+  });
+  const combatantEvents = ciRes.events.filter(e => e && (e.type === 'combatantinfo' || Array.isArray(e.gear)));
+
+  // Collect all unique permanent + temporary enchant IDs for a single batched lookup.
+  const enchantCatalog: Record<number, string> = {};
+  if (resolveEnchantNames) {
+    const uniqueEnchantIds = new Set<number>();
+    for (const ci of combatantEvents) {
+      if (!Array.isArray(ci.gear)) continue;
+      for (const slot of ci.gear) {
+        const perm = toOptionalPositiveInt(slot?.permanentEnchant);
+        const temp = toOptionalPositiveInt(slot?.temporaryEnchant);
+        if (perm !== null) uniqueEnchantIds.add(perm);
+        if (temp !== null) uniqueEnchantIds.add(temp);
+      }
+    }
+    const sortedIds = [...uniqueEnchantIds].sort((a, b) => a - b);
+    for (let i = 0; i < sortedIds.length; i += ENCHANT_BATCH_SIZE) {
+      const chunk = sortedIds.slice(i, i + ENCHANT_BATCH_SIZE);
+      const query = buildBatchEnchantQuery(chunk);
+      const batchData = await ledger.run(wcl, `gameData.enchant(batched:${chunk.length})`, () =>
+        wcl.executeQuery(query, {}, { useCache, cacheTtlSeconds: SEVEN_DAYS }),
+      );
+      const gd = batchData?.gameData ?? {};
+      for (const id of chunk) {
+        const entry = gd[`e_${id}`];
+        if (entry && typeof entry.name === 'string' && entry.name.length > 0) {
+          enchantCatalog[id] = entry.name;
+        }
+      }
+    }
+  }
+
+  // 3. Friendly Casts — cast counts + in-combat consumable usage.
+  const castsRes = await fetchPaginatedEvents(wcl, ledger, reportCode, fightMeta.fightId, {
+    dataType: 'Casts',
+    start: startTime,
+    end: endTime,
+    hostility: 'Friendlies',
+    maxPages,
+    useCache,
+  });
+
+  const castCountsBySource = new Map<number, Map<number, { name: string; count: number }>>();
+  const totalCastsBySource = new Map<number, number>();
+  const consumableCastsBySource = new Map<number, ConsumableCastFact[]>();
+
+  for (const ev of castsRes.events) {
+    if (!ev || ev.type !== 'cast') continue;
+    const sourceId = typeof ev.sourceID === 'number' ? ev.sourceID : null;
+    const abilityId = typeof ev.abilityGameID === 'number' ? ev.abilityGameID : null;
+    if (sourceId === null || abilityId === null) continue;
+
+    const abilityName = abilityMap.get(abilityId)
+      ?? KNOWN_COMBAT_CONSUMABLE_CASTS[abilityId]?.fallbackName
+      ?? `Ability ${abilityId}`;
+
+    totalCastsBySource.set(sourceId, (totalCastsBySource.get(sourceId) ?? 0) + 1);
+    let perAbility = castCountsBySource.get(sourceId);
+    if (!perAbility) {
+      perAbility = new Map();
+      castCountsBySource.set(sourceId, perAbility);
+    }
+    const prev = perAbility.get(abilityId);
+    if (prev) prev.count += 1;
+    else perAbility.set(abilityId, { name: abilityName, count: 1 });
+
+    const matched = classifyConsumableCast(abilityId, abilityName);
+    if (matched) {
+      const ts = typeof ev.timestamp === 'number' ? ev.timestamp : startTime;
+      const list = consumableCastsBySource.get(sourceId) ?? [];
+      list.push({
+        timestamp: ts,
+        tSec: round1(Math.max(0, ts - startTime) / 1000),
+        abilityId,
+        name: abilityName,
+        category: matched.category,
+        matchedBy: matched.matchedBy,
+      });
+      consumableCastsBySource.set(sourceId, list);
+    }
+  }
+
+  // 4. Buffs & Debuffs tables (1 app pt each, 0 DB pts) + optional friendly debuff events.
+  const enemyDebuffTableData = await ledger.run(wcl, 'table(Debuffs,Enemies)', () =>
+    wcl.executeQuery(EXTRACT_TABLE_QUERY, {
+      code: reportCode,
+      fightId: fightMeta.fightId,
+      dataType: 'Debuffs',
+      start: startTime,
+      end: endTime,
+      hostility: 'Enemies',
+    }, { useCache, cacheTtlSeconds: SEVEN_DAYS }),
+  );
+  const bossDebuffs = parseAuraTable(enemyDebuffTableData?.reportData?.report?.table, durationMs);
+
+  const friendlyBuffTableData = await ledger.run(wcl, 'table(Buffs,Friendlies)', () =>
+    wcl.executeQuery(EXTRACT_TABLE_QUERY, {
+      code: reportCode,
+      fightId: fightMeta.fightId,
+      dataType: 'Buffs',
+      start: startTime,
+      end: endTime,
+      hostility: 'Friendlies',
+    }, { useCache, cacheTtlSeconds: SEVEN_DAYS }),
+  );
+  const friendlyBuffs = parseAuraTable(friendlyBuffTableData?.reportData?.report?.table, durationMs);
+
+  const friendlyDebuffTableData = await ledger.run(wcl, 'table(Debuffs,Friendlies)', () =>
+    wcl.executeQuery(EXTRACT_TABLE_QUERY, {
+      code: reportCode,
+      fightId: fightMeta.fightId,
+      dataType: 'Debuffs',
+      start: startTime,
+      end: endTime,
+      hostility: 'Friendlies',
+    }, { useCache, cacheTtlSeconds: SEVEN_DAYS }),
+  );
+  const friendlyDebuffs = parseAuraTable(friendlyDebuffTableData?.reportData?.report?.table, durationMs);
+
+  const debuffsTakenByTarget = new Map<number, Map<number, { name: string; applications: number }>>();
+  if (includeFriendlyDebuffEvents) {
+    const debuffEvRes = await fetchPaginatedEvents(wcl, ledger, reportCode, fightMeta.fightId, {
+      dataType: 'Debuffs',
+      start: startTime,
+      end: endTime,
+      hostility: 'Friendlies',
+      maxPages,
+      useCache,
+    });
+    for (const ev of debuffEvRes.events) {
+      if (!ev || (ev.type !== 'applydebuff' && ev.type !== 'applydebuffstack')) continue;
+      const targetId = typeof ev.targetID === 'number' ? ev.targetID : null;
+      const abilityId = typeof ev.abilityGameID === 'number' ? ev.abilityGameID : null;
+      if (targetId === null || abilityId === null) continue;
+      const name = abilityMap.get(abilityId) ?? `Debuff ${abilityId}`;
+      let map = debuffsTakenByTarget.get(targetId);
+      if (!map) {
+        map = new Map();
+        debuffsTakenByTarget.set(targetId, map);
+      }
+      const prev = map.get(abilityId);
+      if (prev) prev.applications += 1;
+      else map.set(abilityId, { name, applications: 1 });
+    }
+  }
+
+  // 5. Deaths
+  const deathsRes = await fetchPaginatedEvents(wcl, ledger, reportCode, fightMeta.fightId, {
+    dataType: 'Deaths',
+    start: startTime,
+    end: endTime,
+    maxPages: 2,
+    useCache,
+  });
+  const deathsByTarget = new Map<number, DeathFact[]>();
+  for (const ev of deathsRes.events) {
+    if (!ev || ev.type !== 'death') continue;
+    const targetId = typeof ev.targetID === 'number' ? ev.targetID : null;
+    if (targetId === null) continue;
+    const ts = typeof ev.timestamp === 'number' ? ev.timestamp : startTime;
+    const killerId = typeof ev.killerID === 'number' ? ev.killerID : null;
+    const killingAbilityId = typeof ev.killingAbilityGameID === 'number' ? ev.killingAbilityGameID : null;
+    const list = deathsByTarget.get(targetId) ?? [];
+    list.push({
+      timestamp: ts,
+      tSec: round1(Math.max(0, ts - startTime) / 1000),
+      killerId,
+      killerName: killerId !== null ? (actorMap.get(killerId)?.name ?? `Actor ${killerId}`) : null,
+      killingAbilityId,
+      killingAbilityName: killingAbilityId !== null ? (abilityMap.get(killingAbilityId) ?? `Ability ${killingAbilityId}`) : null,
+      overkill: typeof ev.overkill === 'number' ? ev.overkill : null,
+    });
+    deathsByTarget.set(targetId, list);
+  }
+
+  // 6. Optional cheap per-fight report.rankings (kills only; never per-character characterRankings).
+  let dpsRankings = new Map<string, RaiderParseFact>();
+  let hpsRankings = new Map<string, RaiderParseFact>();
+  let rankingsAvailable = false;
+  let rankingsNote = 'Skipped by option (includeRankings=false).';
+
+  if (includeRankings && !fightMeta.kill) {
+    rankingsNote = 'Skipped on wipe (WCL report.rankings only populates for kills; 0 API points spent).';
+  } else if (includeRankings && fightMeta.kill) {
+    try {
+      const rankData = await ledger.run(wcl, 'report.rankings(dps)', () =>
+        wcl.executeQuery(EXTRACT_RANKINGS_QUERY, {
+          code: reportCode,
+          fightId: fightMeta.fightId,
+          playerMetric: 'dps',
+        }, { useCache, cacheTtlSeconds: ONE_HOUR }),
+      );
+      dpsRankings = parseReportRankings(rankData?.reportData?.report?.rankings, 'dps');
+
+      if (includeHealerRankings) {
+        const hpsData = await ledger.run(wcl, 'report.rankings(hps)', () =>
+          wcl.executeQuery(EXTRACT_RANKINGS_QUERY, {
+            code: reportCode,
+            fightId: fightMeta.fightId,
+            playerMetric: 'hps',
+          }, { useCache, cacheTtlSeconds: ONE_HOUR }),
+        );
+        hpsRankings = parseReportRankings(hpsData?.reportData?.report?.rankings, 'hps');
+      }
+
+      rankingsAvailable = dpsRankings.size > 0 || hpsRankings.size > 0;
+      rankingsNote = rankingsAvailable
+        ? `Fetched via single per-fight report.rankings query (${dpsRankings.size} dps / ${hpsRankings.size} hps entries; avoids per-character characterRankings DB explosion).`
+        : 'report.rankings returned no character entries for this kill (unranked or pending WCL processing).';
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      rankingsNote = `report.rankings unavailable (${msg}); degraded cleanly with parse=null.`;
+    }
+  }
+
+  // 7. Assemble per-raider extracted records (deterministic order by sourceID).
+  const raiders: ExtractedRaider[] = [];
+  const seenSources = new Set<number>();
+
+  for (const ci of combatantEvents) {
+    const sourceID = typeof ci.sourceID === 'number' ? ci.sourceID : null;
+    if (sourceID === null || seenSources.has(sourceID)) continue;
+    seenSources.add(sourceID);
+
+    const actor = actorMap.get(sourceID);
+    const name = actor?.name ?? (typeof ci.sourceName === 'string' ? ci.sourceName : `Actor ${sourceID}`);
+    const className = actor?.subType ?? (typeof ci.className === 'string' ? ci.className : 'Unknown');
+
+    const gear = parseGearSlots(ci.gear, enchantCatalog);
+
+    const rawAuras = Array.isArray(ci.auras) ? ci.auras : [];
+    const prePullAuras: PrePullAuraFact[] = [];
+    for (const a of rawAuras) {
+      if (!a || typeof a !== 'object') continue;
+      const abilityId = toOptionalPositiveInt(a.ability ?? a.abilityGameID);
+      if (abilityId === null) continue;
+      prePullAuras.push({
+        abilityId,
+        name: typeof a.name === 'string' && a.name.length > 0
+          ? a.name
+          : (abilityMap.get(abilityId) ?? `Aura ${abilityId}`),
+        stacks: typeof a.stacks === 'number' ? a.stacks : null,
+        sourceId: typeof a.source === 'number' ? a.source : null,
+      });
+    }
+
+    const castMap = castCountsBySource.get(sourceID);
+    const castCounts: AbilityCastCount[] = castMap
+      ? [...castMap.entries()]
+          .map(([abilityId, v]) => ({ abilityId, name: v.name, count: v.count }))
+          .sort((a, b) => (b.count - a.count) || (a.abilityId - b.abilityId))
+      : [];
+
+    const consumableCasts = [...(consumableCastsBySource.get(sourceID) ?? [])]
+      .sort((a, b) => (a.timestamp - b.timestamp) || (a.abilityId - b.abilityId));
+
+    const deaths = [...(deathsByTarget.get(sourceID) ?? [])]
+      .sort((a, b) => a.timestamp - b.timestamp);
+
+    const debuffMap = debuffsTakenByTarget.get(sourceID);
+    const debuffsTaken: RaiderDebuffFact[] = debuffMap
+      ? [...debuffMap.entries()]
+          .map(([abilityId, v]) => ({ abilityId, name: v.name, applications: v.applications }))
+          .sort((a, b) => (b.applications - a.applications) || (a.abilityId - b.abilityId))
+      : [];
+
+    const derived = deriveRaiderObservations(gear, prePullAuras, deaths);
+    const dpsParse = dpsRankings.get(name.toLowerCase()) ?? null;
+    const hpsParse = hpsRankings.get(name.toLowerCase()) ?? null;
+    const specName = dpsParse?.specName
+      ?? hpsParse?.specName
+      ?? (typeof ci.specName === 'string' ? ci.specName : null);
+    const characterId = dpsParse?.characterId ?? hpsParse?.characterId ?? null;
+
+    raiders.push({
+      sourceID,
+      name,
+      className,
+      specName,
+      characterId,
+      facts: {
+        gear,
+        prePullAuras,
+        totalCasts: totalCastsBySource.get(sourceID) ?? 0,
+        castCounts,
+        consumableCasts,
+        deaths,
+        debuffsTaken,
+      },
+      derived,
+      parse: {
+        dps: dpsParse,
+        hps: hpsParse,
+      },
+    });
+  }
+
+  raiders.sort((a, b) => (a.sourceID - b.sourceID) || a.name.localeCompare(b.name));
+
+  return {
+    schemaVersion: EXTRACTION_SCHEMA_VERSION,
+    extractedAt: now(),
+    instance: wcl.getInstance(),
+    raidNight,
+    fight: fightMeta,
+    raiders,
+    bossDebuffs,
+    friendlyBuffs,
+    friendlyDebuffs,
+    enchantCatalog,
+    rankingsAvailable,
+    rankingsNote,
+    costLedger: ledger.summarize(wcl),
+  };
+}

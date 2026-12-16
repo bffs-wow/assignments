@@ -50,6 +50,18 @@ export interface RateLimit {
   databaseRatio: number | null;
 }
 
+/** Per-request telemetry captured by WCLService._request for cost ledgers. */
+export interface LastRequestMeta {
+  cached: boolean;
+  durationMs: number;
+  appPointsBefore: number | null;
+  appPointsAfter: number | null;
+  appPointsDelta: number | null;
+  dbPointsBefore: number | null;
+  dbPointsAfter: number | null;
+  dbPointsDelta: number | null;
+}
+
 interface RequestOptions {
   useCache?: boolean;
   cacheTtlSeconds?: number;
@@ -288,6 +300,7 @@ class WCLService {
   private readonly cooldownSpells: Record<number, string>;
   private readonly cooldownIds: Set<number>;
   private rateLimit: RateLimit | null = null;
+  private lastRequestMeta: LastRequestMeta | null = null;
   private token: Token | null = null;
 
   constructor(clientId: string | undefined, clientSecret: string | undefined, options: WCLServiceOptions = {}) {
@@ -331,6 +344,10 @@ class WCLService {
 
   getRateLimit(): RateLimit | null {
     return this.rateLimit ? { ...this.rateLimit } : null;
+  }
+
+  getLastRequestMeta(): LastRequestMeta | null {
+    return this.lastRequestMeta ? { ...this.lastRequestMeta } : null;
   }
 
   getCooldownSpells(): Readonly<Record<number, string>> {
@@ -478,12 +495,28 @@ class WCLService {
   }
 
   private async _request(query: string, variables: Record<string, unknown> = {}, { useCache = true, cacheTtlSeconds = SEVEN_DAYS, force = false }: RequestOptions = {}): Promise<Record<string, any>> {
+    const t0 = Date.now();
     const key = this._cacheKey(query, variables);
     if (useCache) {
       const cached = this._cacheGet(key, cacheTtlSeconds);
-      if (cached) return cached;
+      if (cached) {
+        const rl = this.rateLimit;
+        this.lastRequestMeta = {
+          cached: true,
+          durationMs: Date.now() - t0,
+          appPointsBefore: rl ? rl.pointsSpent : null,
+          appPointsAfter: rl ? rl.pointsSpent : null,
+          appPointsDelta: 0,
+          dbPointsBefore: rl ? rl.databasePointsSpent : null,
+          dbPointsAfter: rl ? rl.databasePointsSpent : null,
+          dbPointsDelta: 0,
+        };
+        return cached;
+      }
     }
 
+    const appBefore = this.rateLimit ? this.rateLimit.pointsSpent : null;
+    const dbBefore = this.rateLimit ? this.rateLimit.databasePointsSpent : null;
     const token = await this._ensureToken();
 
     // Network failure and 5xx get one retry after a short backoff.
@@ -543,6 +576,22 @@ class WCLService {
     }
 
     this._trackRateLimit(payload);
+    const appAfter = this.rateLimit ? this.rateLimit.pointsSpent : null;
+    const dbAfter = this.rateLimit ? this.rateLimit.databasePointsSpent : null;
+    this.lastRequestMeta = {
+      cached: false,
+      durationMs: Date.now() - t0,
+      appPointsBefore: appBefore,
+      appPointsAfter: appAfter,
+      appPointsDelta: (appBefore !== null && appAfter !== null)
+        ? Math.round(Math.max(0, appAfter - appBefore) * 100) / 100
+        : null,
+      dbPointsBefore: dbBefore,
+      dbPointsAfter: dbAfter,
+      dbPointsDelta: (dbBefore !== null && dbAfter !== null)
+        ? Math.round(Math.max(0, dbAfter - dbBefore) * 100) / 100
+        : null,
+    };
 
     if (payload.errors && payload.errors.length > 0) {
       const msgs = payload.errors.map((e: { message?: string }) => e.message);
