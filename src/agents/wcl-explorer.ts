@@ -1,7 +1,7 @@
 'use agent';
 import { useModel, useTool } from '@flue/runtime';
 import * as v from 'valibot';
-import { getWCLService, WCLServiceError } from '../services/wcl.ts';
+import { describeWCLInstance, getWCLService, WCLServiceError } from '../services/wcl.ts';
 
 /**
  * Autonomous WCL query agent. The model writes WCL v2 GraphQL queries, the
@@ -14,12 +14,33 @@ import { getWCLService, WCLServiceError } from '../services/wcl.ts';
  */
 export const toolCalls: string[] = [];
 
+export function buildWCLExplorerCopy(instanceName?: string): {
+  toolDescription: string;
+  systemPrompt: string;
+} {
+  const { host, description } = describeWCLInstance(instanceName);
+  const instanceLabel = `${host} — ${description}`;
+  return {
+    toolDescription: `Executes a GraphQL query against the Warcraft Logs v2 GraphQL API (${instanceLabel}). Returns JSON: { ok: true, data } on success, or { ok: false, error, code } so you can read the error and retry with a corrected query.`,
+    systemPrompt: `You are an expert World of Warcraft combat log analyst.
+You have access to the execute_wcl_query tool, which runs GraphQL against the Warcraft Logs v2 API (${instanceLabel}).
+Construct valid WCL v2 GraphQL queries to answer the user's question. Useful shapes:
+- Report/roster/fights: query { reportData { report(code: "CODE") { fights { id name startTime endTime bossPercentage fightPercentage lastPhase phaseTransitions { id startTime } } phases { encounterID separatesWipes phases { id name isIntermission } } masterData { actors { id name type } abilities { gameID name } } } } }
+- Events: query { reportData { report(code: "CODE") { events(fightIDs: [4], dataType: Casts, startTime: 0, endTime: 99999999999, hostilityType: Enemies, limit: 10000) { data nextPageTimestamp } } } }
+- Rankings: query { worldData { encounter(id: 251084) { name characterRankings(page: 1) } } }
+Valid dataType values include Casts, DamageDone, DamageTaken, Healing, Buffs, Debuffs, Deaths, Resources. Resolve spell names/ids via masterData { abilities { gameID name } }.
+WCL quirks: enum arguments (dataType, hostilityType, type) are UNQUOTED — write dataType: Casts, hostilityType: Enemies (not "Casts"). The events and table fields return raw JSON scalars — select them WITHOUT sub-fields (just data, then nextPageTimestamp), never data { ... }.
+If your query errors, read the error and retry with a corrected query (check spelling of fields/arguments, unquote enums, use numeric ids, drop sub-selections on JSON scalars). When you have the data, analyze it and give a concise, concrete answer to the user.`,
+  };
+}
+
 export function WCLExplorer() {
   useModel(process.env.MODEL_EXPLORER ?? 'opencode-go/deepseek-v4-flash');
+  const { toolDescription, systemPrompt } = buildWCLExplorerCopy();
 
   useTool({
     name: 'execute_wcl_query',
-    description: `Executes a GraphQL query against the Warcraft Logs v2 GraphQL API (classic.warcraftlogs.com — Mists of Pandaria Classic). Returns JSON: { ok: true, data } on success, or { ok: false, error, code } so you can read the error and retry with a corrected query.`,
+    description: toolDescription,
     input: v.object({
       query: v.string(),
       variables: v.string(),
@@ -55,13 +76,5 @@ export function WCLExplorer() {
     },
   });
 
-  return `You are an expert World of Warcraft combat log analyst.
-You have access to the execute_wcl_query tool, which runs GraphQL against the Warcraft Logs v2 API (classic.warcraftlogs.com — Mists of Pandaria Classic).
-Construct valid WCL v2 GraphQL queries to answer the user's question. Useful shapes:
-- Report/roster/fights: query { reportData { report(code: "CODE") { fights { id name startTime endTime } masterData { actors { id name type } abilities { gameID name } } } } }
-- Events: query { reportData { report(code: "CODE") { events(fightIDs: [4], dataType: Casts, startTime: 0, endTime: 99999999999, hostilityType: Enemies, limit: 10000) { data nextPageTimestamp } } } }
-- Rankings: query { worldData { encounter(id: 101598) { name characterRankings(page: 1) } } }
-Valid dataType values include Casts, DamageDone, DamageTaken, Healing, Buffs, Debuffs, Deaths, Resources. Resolve spell names/ids via masterData { abilities { gameID name } }.
-WCL quirks: enum arguments (dataType, hostilityType, type) are UNQUOTED — write dataType: Casts, hostilityType: Enemies (not "Casts"). The events and table fields return raw JSON scalars — select them WITHOUT sub-fields (just data, then nextPageTimestamp), never data { ... }.
-If your query errors, read the error and retry with a corrected query (check spelling of fields/arguments, unquote enums, use numeric ids, drop sub-selections on JSON scalars). When you have the data, analyze it and give a concise, concrete answer to the user.`;
+  return systemPrompt;
 }

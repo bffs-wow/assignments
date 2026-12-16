@@ -113,7 +113,17 @@ test('timeline rejects a fractional fight id as invalid argument', () => {
 test('timeline rejects an unknown instance, listing the allowed choices', () => {
   const { error } = run(['timeline', '-r', ARGS.report, '-f', '1', '-i', 'bogus']);
   assert.equal(error.exitCode, 1);
-  assert.match(error.message, /Allowed choices are retail, classic, fresh, vanilla, sod/);
+  assert.match(error.message, /Allowed choices are retail, classic, fresh, vanilla, sod, forever/);
+});
+
+test('timeline accepts forever instance via flag and WCL_INSTANCE env', () => {
+  const viaFlag = run(['timeline', '-r', ARGS.report, '-f', '1', '-i', 'forever']);
+  assert.ifError(viaFlag.error);
+  assert.equal(viaFlag.calls[0][1].instance, 'forever');
+
+  const viaEnv = run(['timeline', '-r', ARGS.report, '-f', '1'], 'forever');
+  assert.ifError(viaEnv.error);
+  assert.equal(viaEnv.calls[0][1].instance, 'forever');
 });
 
 test('timeline honours WCL_INSTANCE env and a --state dir', () => {

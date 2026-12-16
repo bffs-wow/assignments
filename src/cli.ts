@@ -9,7 +9,7 @@
  */
 import { Command, Option, InvalidArgumentError } from 'commander';
 
-const INSTANCE_CHOICES = ['retail', 'classic', 'fresh', 'vanilla', 'sod'];
+const INSTANCE_CHOICES = ['retail', 'classic', 'fresh', 'vanilla', 'sod', 'forever'];
 
 /** Options as dispatched to a handler (commander's parsed option bag). */
 export type CliOptions = Record<string, any>;
@@ -43,7 +43,7 @@ function parseFightId(value: string): number {
 
 // Fresh Option per command: a shared Option instance is stateful in commander.
 function instanceOption(): Option {
-  return new Option('-i, --instance <x>', 'WCL instance: retail | classic | fresh | vanilla | sod')
+  return new Option('-i, --instance <x>', 'WCL instance: retail | classic | fresh | vanilla | sod | forever')
     .env('WCL_INSTANCE')
     .choices(INSTANCE_CHOICES)
     .default('classic');
