@@ -1,22 +1,33 @@
 /**
- * Report discovery + night/split selection module (ADR-0002 / Issue #79 T8).
+ * Report discovery + night/split selection module (ADR-0002 / Issue #79 T8,
+ * hardened by Issue #94 T16).
  *
  * Productionizes the T7 prototype contract (`docs/prototype/t7-discovery-extract.md`):
  *   1. Polls `characterData.character(id).recentReports` for each known raider
  *      in `raiders.json` via `WCLService` (defaulting to the `forever` host).
- *   2. Unions discovered report codes and fetches lightweight per-report
+ *   2. Raid-only filtering (T16): excludes dungeon logs by default — skips zone
+ *      `3000` ("Dungeons") during `recentReports` polling, and filters out dungeon
+ *      encounter IDs (`10000–19999`, e.g. Stratholme 10329, LBRS/UBRS 10250/10255,
+ *      RFD 10129) and 5-man fights unless `--include-dungeons` is set. Official
+ *      Forever raid zones are Onyxia's Lair (3001/3004), Hyjal Summit (3002/3005),
+ *      Barrow Deeps (3003/3006), and Complete Raids (3500–3503).
+ *   3. Unions discovered report codes and fetches lightweight per-report
  *      summaries (`fights`, `rankedCharacters`, metadata) — cached 7d on disk
  *      by WCLService so already-cached reports spend 0 API points.
- *   3. Groups fights by raid night (date) and per-fight `encounterID` — NEVER
+ *   4. Groups fights by raid night (date) and per-fight `encounterID` — NEVER
  *      `report.zone`, because multi-zone raid nights mislabel all fights under
  *      the first zone entered (T7 finding).
- *   4. Clusters duplicate mirror logs per `(night, encounterID)` using roster
+ *   5. Clusters duplicate mirror logs per `(night, encounterID)` using roster
  *      Jaccard similarity >= 0.65 AND wall-clock fight overlap, so same-split
  *      mirrors deduplicate while parallel 20m/10m splits both survive.
- *   5. Picks the most-complete report per split (max pulls for that boss, then
+ *   6. Picks the most-complete report per split (max pulls for that boss, then
  *      kills, then total report boss fights/kills — allowing guild-less personal
  *      logs to win when they beat guild-tagged coverage).
- *   6. Supports `--report <code>` manual override bypassing character polling
+ *   7. Raider eligibility (T16): computes `eligibleRaiders` from characters that
+ *      appear in at least one guild-tagged raid report (default guild ID `835626`
+ *      — Best Friends Forever) plus known raiders in `raiders.json`, so downstream
+ *      scoring excludes non-guild pug players from personal logs on the review sheet.
+ *   8. Supports `--report <code>` manual override bypassing character polling
  *      and split selection while emitting the exact same deterministic JSON
  *      contract to `<stateDir>/discovery.json`.
  */
@@ -37,8 +48,19 @@ export const DEFAULT_JACCARD_THRESHOLD = 0.65;
 export const DEFAULT_CLOCK_SKEW_MS = 15 * 60 * 1000; // 15 minutes
 export const DEFAULT_TZ_OFFSET_HOURS = -5; // US Eastern standard raid-night boundary
 export const DEFAULT_RECENT_REPORTS_LIMIT = 20;
+/** Canonical WCL guild ID for Best Friends Forever on WoW Forever (Issue #94 / T16). */
+export const DEFAULT_GUILD_ID = 835626;
 
-/** Known WoW Forever Phase 1 encounterID -> zone name mapping (fallback when report.zone is multi-zone). */
+/** Allowed WoW Forever raid zone IDs (Onyxia 3001/3004, Hyjal 3002/3005, Barrow Deeps 3003/3006, Complete Raids 3500–3503). */
+export const FOREVER_RAID_ZONE_IDS: ReadonlySet<number> = new Set([
+  3001, 3002, 3003, 3004, 3005, 3006,
+  3500, 3501, 3502, 3503,
+]);
+
+/** Explicitly excluded WoW Forever dungeon zone IDs (`3000` = Dungeons). */
+export const FOREVER_DUNGEON_ZONE_IDS: ReadonlySet<number> = new Set([3000]);
+
+/** Known WoW Forever Phase 1 raid encounterID -> zone name mapping (fallback when report.zone is multi-zone). */
 const FOREVER_ENCOUNTER_ZONES: Record<number, string> = {
   251084: "Onyxia's Lair",
   3337: 'Hyjal Summit',
@@ -54,6 +76,49 @@ const FOREVER_ENCOUNTER_ZONES: Record<number, string> = {
   3484: 'Barrow Deeps',
   3489: 'Barrow Deeps',
 };
+
+/** Whether a WCL zone header identifies dungeon content (`3000` / "Dungeons"). */
+export function isDungeonZone(zone?: { id?: number | null; name?: string | null } | null): boolean {
+  if (!zone) return false;
+  if (typeof zone.id === 'number' && FOREVER_DUNGEON_ZONE_IDS.has(zone.id)) return true;
+  if (typeof zone.name === 'string' && /^\s*dungeons\s*$/i.test(zone.name)) return true;
+  return false;
+}
+
+/** Whether an encounterID is a known WoW Forever raid boss encounter. */
+export function isKnownForeverRaidEncounter(
+  encounterID: number,
+  customMap?: Record<number, string>,
+): boolean {
+  if (customMap && encounterID in customMap) return true;
+  if (encounterID in FOREVER_ENCOUNTER_ZONES) return true;
+  if (encounterID >= 3330 && encounterID <= 3360) return true; // Hyjal Summit band
+  if (encounterID >= 3480 && encounterID <= 3510) return true; // Barrow Deeps band
+  return false;
+}
+
+/**
+ * Determine whether a fight is a dungeon encounter that should be excluded from
+ * raid-only discovery & extraction (T16 / Issue #94).
+ */
+export function isDungeonFight(
+  encounterID: number,
+  options: {
+    reportZone?: { id?: number | null; name?: string | null } | null;
+    fightSize?: number | null;
+    customEncounterZones?: Record<number, string>;
+  } = {},
+): boolean {
+  if (encounterID <= 0) return false;
+  if (isKnownForeverRaidEncounter(encounterID, options.customEncounterZones)) return false;
+  if (encounterID >= 10000 && encounterID < 20000) return true;
+  if (options.fightSize === 5) return true;
+  if (isDungeonZone(options.reportZone)) return true;
+  if (typeof options.reportZone?.id === 'number' && !FOREVER_RAID_ZONE_IDS.has(options.reportZone.id)) {
+    return true;
+  }
+  return false;
+}
 
 // ---------------------------------------------------------------------------
 // GraphQL Queries (reuse WCLService rateLimitData + disk cache)
@@ -151,13 +216,22 @@ export interface ReportMeta {
   night: string;
   startTime: number;
   endTime: number;
+  reportZoneId: number | null;
   reportZone: string | null;
   owner: string | null;
+  guildId: number | null;
   guild: string | null;
+  isGuildReport: boolean;
   characterCount: number;
   bossFightCount: number;
   bossKillCount: number;
   discoveredBy: number[];
+}
+
+export interface EligibleRaiderEntry {
+  id: number | null;
+  name: string;
+  source: 'seed' | 'guild-report' | 'both';
 }
 
 export interface CompletenessScore {
@@ -220,7 +294,11 @@ export interface DiscoverySelection {
   instance: WCLInstance;
   overrideReportCode?: string;
   nightFilter?: string;
+  includeDungeons: boolean;
+  guildId: number | null;
   seedRaiders: KnownRaider[];
+  eligibleRaiders: EligibleRaiderEntry[];
+  excludedDungeonReports: string[];
   discoveredReportCodes: string[];
   reports: Record<string, ReportMeta>;
   nights: NightSelection[];
@@ -236,10 +314,16 @@ export interface SelectionOptions {
   tzOffsetHours?: number;
   /** Optional filter to restrict output to a single raid night (`YYYY-MM-DD`). */
   night?: string;
+  /** Include dungeon logs/encounters (default false: raid-only per Issue #94 T16). */
+  includeDungeons?: boolean;
+  /** Target WCL guild ID for raider eligibility (e.g. 835626; null = any guild-tagged report). */
+  guildId?: number | null;
   /** Optional encounterID -> zone name overrides. */
   encounterZones?: Record<number, string>;
   /** Optional map of reportCode -> raider IDs who discovered it. */
   discoveredByMap?: Record<string, number[]>;
+  /** Report codes already skipped as dungeons before fetching summaries. */
+  preExcludedDungeonReports?: string[];
   /** Mode marker ('union' or 'manual'). */
   mode?: 'union' | 'manual';
   /** WCL instance label recorded in the artifact. */
@@ -261,6 +345,10 @@ export interface DiscoverReportsOptions {
   reportCode?: string;
   /** Optional raid night filter (`YYYY-MM-DD`). */
   night?: string;
+  /** Include dungeon logs/encounters (default false: raid-only per Issue #94 T16). */
+  includeDungeons?: boolean;
+  /** Target guild ID for raider eligibility (default: env WCL_GUILD_ID or 835626; pass null for any guild). */
+  guildId?: number | null;
   /** Max `recentReports` per character (default 20). */
   recentReportsLimit?: number;
   /** Roster Jaccard threshold for split clustering (default 0.65). */
@@ -410,9 +498,12 @@ export function buildDiscoverySelection(
   const jaccardThreshold = options.jaccardThreshold ?? DEFAULT_JACCARD_THRESHOLD;
   const maxClockSkewMs = options.maxClockSkewMs ?? DEFAULT_CLOCK_SKEW_MS;
   const tzOffsetHours = options.tzOffsetHours ?? DEFAULT_TZ_OFFSET_HOURS;
+  const includeDungeons = options.includeDungeons ?? false;
+  const guildIdFilter = options.guildId ?? null;
   const mode = options.mode ?? 'union';
   const instance = options.instance ?? 'forever';
   const discoveredByMap = options.discoveredByMap ?? {};
+  const excludedDungeonSet = new Set<string>(options.preExcludedDungeonReports ?? []);
 
   // Deduplicate input reports by code deterministically.
   const uniqueByCode = new Map<string, RawReportSummary>();
@@ -424,28 +515,80 @@ export function buildDiscoverySelection(
   const sortedReports = [...uniqueByCode.values()].sort((a, b) => compareAscii(a.code, b.code));
 
   const reportsMeta: Record<string, ReportMeta> = {};
+  const includedCodes: string[] = [];
+  const eligibleByKey = new Map<string, EligibleRaiderEntry>();
+  const registerEligible = (id: number | null, name: string | undefined, src: 'seed' | 'guild-report') => {
+    const cleanName = (name ?? '').trim();
+    if (!cleanName && id === null) return;
+    const key = cleanName ? cleanName.toLowerCase() : `id:${id}`;
+    const prev = eligibleByKey.get(key);
+    if (!prev) {
+      eligibleByKey.set(key, { id, name: cleanName || `Char${id}`, source: src });
+    } else {
+      eligibleByKey.set(key, {
+        id: prev.id ?? id,
+        name: prev.name || cleanName,
+        source: prev.source === src ? src : 'both',
+      });
+    }
+  };
+  for (const r of options.seedRaiders ?? []) {
+    registerEligible(r.id, r.name, 'seed');
+  }
+
   // Key: `${night}::${encounterID}`
   const grouped = new Map<string, { night: string; encounterID: number; bossName: string; zoneName: string; entries: BossReportEntry[] }>();
 
   for (const rep of sortedReports) {
     const night = toRaidNight(rep.startTime, tzOffsetHours);
     const allFights = rep.fights ?? [];
-    const bossFights = allFights.filter(f => f.encounterID > 0);
+    const allBossFights = allFights.filter(f => f.encounterID > 0);
+    const bossFights = includeDungeons
+      ? allBossFights
+      : allBossFights.filter(f => !isDungeonFight(f.encounterID, {
+        reportZone: rep.zone,
+        fightSize: f.size,
+        customEncounterZones: options.encounterZones,
+      }));
+
+    if (!includeDungeons && (
+      (allBossFights.length > 0 && bossFights.length === 0) ||
+      (allBossFights.length === 0 && isDungeonZone(rep.zone))
+    )) {
+      excludedDungeonSet.add(rep.code);
+      continue;
+    }
+
     const bossKills = bossFights.filter(f => f.kill);
     const charIds = Array.from(new Set((rep.rankedCharacters ?? []).map(c => c.id))).sort((a, b) => a - b);
+    const reportZoneId = typeof rep.zone?.id === 'number' ? rep.zone.id : null;
     const reportZone = rep.zone?.name ?? null;
     const owner = rep.owner?.name ?? null;
+    const repGuildId = typeof rep.guild?.id === 'number' ? rep.guild.id : null;
     const guild = rep.guild?.name ?? null;
+    const isTargetGuildReport = guildIdFilter !== null
+      ? repGuildId === guildIdFilter
+      : Boolean(repGuildId !== null || guild);
 
+    if (isTargetGuildReport && bossFights.length > 0) {
+      for (const ch of rep.rankedCharacters ?? []) {
+        registerEligible(ch.id, ch.name, 'guild-report');
+      }
+    }
+
+    includedCodes.push(rep.code);
     reportsMeta[rep.code] = {
       code: rep.code,
       title: rep.title,
       night,
       startTime: rep.startTime,
       endTime: rep.endTime,
+      reportZoneId,
       reportZone,
       owner,
+      guildId: repGuildId,
       guild,
+      isGuildReport: isTargetGuildReport,
       characterCount: charIds.length,
       bossFightCount: bossFights.length,
       bossKillCount: bossKills.length,
@@ -493,7 +636,7 @@ export function buildDiscoverySelection(
         kills: killFightIds.length,
         reportBossFights: bossFights.length,
         reportBossKills: bossKills.length,
-        isGuildReport: Boolean(guild),
+        isGuildReport: isTargetGuildReport,
       });
 
       const entry: BossReportEntry = {
@@ -606,14 +749,22 @@ export function buildDiscoverySelection(
       return { night, bossCount: sortedBosses.length, bosses: sortedBosses };
     });
 
+  const eligibleRaiders = [...eligibleByKey.values()].sort((a, b) =>
+    compareAscii(a.name.toLowerCase(), b.name.toLowerCase()) || ((a.id ?? 0) - (b.id ?? 0)),
+  );
+
   const selection: DiscoverySelection = {
     version: 1,
     mode,
     instance,
     ...(options.overrideReportCode ? { overrideReportCode: options.overrideReportCode } : {}),
     ...(options.night ? { nightFilter: options.night } : {}),
+    includeDungeons,
+    guildId: guildIdFilter,
     seedRaiders: [...(options.seedRaiders ?? [])].sort((a, b) => a.id - b.id),
-    discoveredReportCodes: sortedReports.map(r => r.code),
+    eligibleRaiders,
+    excludedDungeonReports: [...excludedDungeonSet].sort(compareAscii),
+    discoveredReportCodes: includedCodes.sort(compareAscii),
     reports: reportsMeta,
     nights,
     rateLimit: options.rateLimit ?? null,
@@ -642,12 +793,23 @@ export async function discoverReports(
   options: DiscoverReportsOptions = {},
 ): Promise<DiscoverySelection> {
   const useCache = options.useCache ?? true;
+  const includeDungeons = options.includeDungeons ?? false;
   const recentLimit = options.recentReportsLimit ?? DEFAULT_RECENT_REPORTS_LIMIT;
   const shouldSave = options.save ?? Boolean(options.stateDir);
   const instance = wcl.getInstance();
 
+  let guildId: number | null;
+  if (options.guildId !== undefined) {
+    guildId = options.guildId;
+  } else if (process.env.WCL_GUILD_ID && /^\d+$/.test(process.env.WCL_GUILD_ID.trim())) {
+    guildId = Number(process.env.WCL_GUILD_ID.trim());
+  } else {
+    guildId = DEFAULT_GUILD_ID;
+  }
+
   const discoveredByMap: Record<string, number[]> = {};
   const reportCodes = new Set<string>();
+  const preExcludedDungeonReports = new Set<string>();
   let seedRaiders: KnownRaider[] = [];
   let mode: 'union' | 'manual' = 'union';
 
@@ -656,6 +818,11 @@ export async function discoverReports(
     const code = options.reportCode.trim();
     if (!code) throw new Error('--report code must be non-empty');
     reportCodes.add(code);
+    if (options.raiders) {
+      seedRaiders = [...options.raiders].sort((a, b) => a.id - b.id);
+    } else if (options.stateDir) {
+      seedRaiders = loadRaiders(options.stateDir, { persistSeed: false });
+    }
   } else {
     seedRaiders = options.raiders
       ? [...options.raiders].sort((a, b) => a.id - b.id)
@@ -671,9 +838,15 @@ export async function discoverReports(
         { id: raider.id, limit: recentLimit },
         { useCache, cacheTtlSeconds: ONE_HOUR },
       );
-      const recent: Array<{ code?: string }> = data?.characterData?.character?.recentReports?.data ?? [];
+      const recent: Array<{ code?: string; zone?: { id?: number; name?: string } | null }> =
+        data?.characterData?.character?.recentReports?.data ?? [];
       for (const r of recent) {
         if (!r?.code) continue;
+        // Skip pure dungeon reports (zone 3000 / "Dungeons") before spending summary API points.
+        if (!includeDungeons && isDungeonZone(r.zone)) {
+          preExcludedDungeonReports.add(r.code);
+          continue;
+        }
         reportCodes.add(r.code);
         const list = discoveredByMap[r.code] ?? [];
         if (!list.includes(raider.id)) list.push(raider.id);
@@ -702,6 +875,9 @@ export async function discoverReports(
   const selection = buildDiscoverySelection(summaries, {
     mode,
     instance,
+    includeDungeons,
+    guildId,
+    preExcludedDungeonReports: [...preExcludedDungeonReports],
     overrideReportCode: options.reportCode?.trim() || undefined,
     night: options.night,
     jaccardThreshold: options.jaccardThreshold,

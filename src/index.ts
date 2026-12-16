@@ -26,7 +26,7 @@ import { discoverReports } from './performance/discovery.ts';
 import { runExtractionFromDiscovery } from './performance/extract-runner.ts';
 import { addRaider, listRaiders } from './performance/raiders.ts';
 import { readLatestSnapshots } from './performance/snapshot-store.ts';
-import { scoreSnapshots } from './performance/scoring.ts';
+import { buildEligibilityFromState, scoreSnapshots } from './performance/scoring.ts';
 import {
   ReviewSheetWriter,
   writeDryRunArtifacts,
@@ -310,12 +310,15 @@ const handlers: Handlers = {
         reportCode: opts.report,
         night: opts.night,
         recentReportsLimit: opts.limit,
+        guildId: opts.guildId,
+        includeDungeons: Boolean(opts.includeDungeons),
         useCache: opts.cache !== false,
       });
       const outPath = artifactPath(dir, ARTIFACTS.discovery);
       console.log(
-        `Discovered ${selection.discoveredReportCodes.length} report(s) across ${selection.nights.length} night(s) ` +
-        `[mode=${selection.mode}, instance=${selection.instance}] -> ${outPath}`,
+        `Discovered ${selection.discoveredReportCodes.length} raid report(s) across ${selection.nights.length} night(s) ` +
+        `[mode=${selection.mode}, instance=${selection.instance}, eligible=${selection.eligibleRaiders.length}` +
+        `${selection.excludedDungeonReports.length ? `, excludedDungeons=${selection.excludedDungeonReports.length}` : ''}] -> ${outPath}`,
       );
       for (const n of selection.nights) {
         console.log(`  ${n.night}: ${n.bossCount} boss(es)`);
@@ -344,6 +347,7 @@ const handlers: Handlers = {
         fightId: opts.fight,
         boss: opts.boss,
         allPulls: Boolean(opts.allPulls),
+        includeDungeons: Boolean(opts.includeDungeons),
         dryRun: Boolean(opts.dryRun),
         force: Boolean(opts.force),
         useCache: opts.cache !== false,
@@ -396,11 +400,22 @@ const handlers: Handlers = {
         throw new Error(`no snapshots found for ${scope} — run extraction first`);
       }
 
+      const eligibility = buildEligibilityFromState(dir, {
+        excludeIneligible: !opts.includePugs,
+      });
+
       const report = scoreSnapshots(snapshots, {
         policyContext: opts.context ?? 'baseline',
+        eligibility,
       });
 
       for (const w of report.warnings) console.warn(`[improve] WARNING: ${w}`);
+      if (report.excludedPugs.length > 0) {
+        console.log(
+          `[improve] excluded ${report.excludedPugs.length} non-guild pug(s): ` +
+          report.excludedPugs.map(p => p.raiderName).join(', '),
+        );
+      }
 
       const format = (opts.format ?? 'both') as DryRunFormat;
       const preview = writeDryRunArtifacts(dir, report, format);

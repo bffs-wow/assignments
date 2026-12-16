@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import type WCLService from '../services/wcl.ts';
 import type { RateLimit } from '../services/wcl.ts';
 import { ARTIFACTS, artifactPath } from '../state.ts';
-import { discoverReports } from './discovery.ts';
+import { discoverReports, isDungeonFight, isDungeonZone } from './discovery.ts';
 import type { DiscoverySelection } from './discovery.ts';
 import { extractFight } from './extract.ts';
 import {
@@ -54,6 +54,8 @@ export interface PlanExtractionOptions {
   boss?: string;
   /** Extract every pull in `split.fightIds` (default false: kill fight(s), or last pull when 0 kills). */
   allPulls?: boolean;
+  /** Include dungeon fights (zone 3000 / dungeon encounter IDs); default false (raid-only per T16 / Issue #94). */
+  includeDungeons?: boolean;
 }
 
 export interface RunExtractionOptions extends PlanExtractionOptions {
@@ -122,13 +124,20 @@ export function planExtractionTargets(
   selection: DiscoverySelection,
   options: PlanExtractionOptions = {},
 ): ExtractionTarget[] {
-  const { night, reportCode, fightId, boss, allPulls = false } = options;
+  const { night, reportCode, fightId, boss, allPulls = false, includeDungeons = false } = options;
   const targets: ExtractionTarget[] = [];
   const seen = new Set<string>();
 
   for (const nightEntry of selection.nights) {
     if (night && nightEntry.night !== night) continue;
     for (const bossEntry of nightEntry.bosses) {
+      if (
+        !includeDungeons &&
+        (isDungeonZone({ name: bossEntry.zoneName }) ||
+          isDungeonFight(bossEntry.encounterID, { reportZone: { name: bossEntry.zoneName } }))
+      ) {
+        continue;
+      }
       if (!matchesBossFilter(bossEntry.bossName, bossEntry.encounterID, boss)) continue;
       for (const split of bossEntry.splits) {
         if (reportCode && split.reportCode !== reportCode) continue;
@@ -195,6 +204,7 @@ export async function runExtractionFromDiscovery(
     fightId,
     boss,
     allPulls = false,
+    includeDungeons = false,
     dryRun = false,
     force = false,
     useCache = true,
@@ -211,6 +221,7 @@ export async function runExtractionFromDiscovery(
     selection = await discoverReports(wcl, {
       reportCode,
       night,
+      includeDungeons,
       useCache,
       save: false,
     });
@@ -228,6 +239,7 @@ export async function runExtractionFromDiscovery(
     fightId,
     boss,
     allPulls,
+    includeDungeons,
   });
 
   if (targets.length === 0) {

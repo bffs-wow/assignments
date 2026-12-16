@@ -28,6 +28,11 @@
  *       * Stale standards (`now > refreshAfter`) emits a top-level warning
  *         without failing scoring.
  */
+import fs from 'node:fs';
+
+import { ARTIFACTS, artifactPath } from '../state.ts';
+import type { DiscoverySelection } from './discovery.ts';
+import { loadRaiders } from './raiders.ts';
 import type {
   GearSlotFact,
   RaiderNightSnapshot,
@@ -98,6 +103,27 @@ export interface TrackedDebuffUptimeCheck {
   encounterName?: string;
 }
 
+export interface RaiderEligibilityConfig {
+  /** Eligible raider names (matched case-insensitively). */
+  eligibleNames?: Iterable<string>;
+  /** Eligible WCL character IDs. */
+  eligibleCharacterIds?: Iterable<number>;
+  /**
+   * When true (default), exclude non-guild / personal-log-only pugs from
+   * `report.raiders` and `report.fixList` and record them in `report.excludedPugs`.
+   * When false (`--include-pugs`), retain them with `eligible: false` and a REVIEW note.
+   */
+  excludeIneligible?: boolean;
+}
+
+export interface ExcludedPugEntry {
+  raiderName: string;
+  classSpec: string;
+  characterId: number | null;
+  reportCodes: string[];
+  reason: string;
+}
+
 export interface ScoreSnapshotsOptions {
   standards?: ForeverStandards;
   policy?: ForeverPolicy;
@@ -109,6 +135,8 @@ export interface ScoreSnapshotsOptions {
   avoidableDebuffs?: AvoidableDebuffRule[];
   /** Optional tracked debuff uptime checks (e.g., Sunder / Faerie Fire / Curse uptime). */
   debuffUptimeChecks?: TrackedDebuffUptimeCheck[];
+  /** Optional guild raider eligibility filter (T16 / Issue #94). When omitted/null, all snapshot raiders are eligible. */
+  eligibility?: RaiderEligibilityConfig | null;
   /** Reference date for `checkStandardsFreshness` (defaults to `new Date()`). */
   now?: Date | string;
 }
@@ -119,6 +147,8 @@ export interface RaiderScorecard {
   specName: string | null;
   classSpec: string;
   role: Role | 'unknown';
+  /** False only when `--include-pugs` retains a non-guild personal-log participant (T16). */
+  eligible: boolean;
   flaggedForReview: boolean;
   fightsEvaluated: number;
   raidNights: string[];
@@ -149,6 +179,8 @@ export interface ImprovementReport {
   snapshotCount: number;
   raiders: RaiderScorecard[];
   fixList: ImprovementPoint[];
+  /** Non-guild pug players excluded from `raiders` and `fixList` by the T16 eligibility filter. */
+  excludedPugs: ExcludedPugEntry[];
 }
 
 // ---------------------------------------------------------------------------
@@ -299,6 +331,61 @@ function capitalize(s: string): string {
 }
 
 // ---------------------------------------------------------------------------
+// Raider eligibility loader (T16 / Issue #94)
+// ---------------------------------------------------------------------------
+
+/**
+ * Load guild raider eligibility from `<stateDir>/discovery.json` (`eligibleRaiders`)
+ * unioned with `<stateDir>/raiders.json` (if present).
+ *
+ * Returns `null` when `discovery.json` does not exist or predates T16 (lacks
+ * `eligibleRaiders`), preserving standalone snapshot scoring without surprise
+ * exclusions.
+ */
+export function buildEligibilityFromState(
+  stateDir: string,
+  options: { excludeIneligible?: boolean } = {},
+): RaiderEligibilityConfig | null {
+  const discoveryFile = artifactPath(stateDir, ARTIFACTS.discovery);
+  if (!fs.existsSync(discoveryFile)) return null;
+
+  let selection: Partial<DiscoverySelection>;
+  try {
+    selection = JSON.parse(fs.readFileSync(discoveryFile, 'utf8')) as Partial<DiscoverySelection>;
+  } catch {
+    return null;
+  }
+
+  if (!Array.isArray(selection.eligibleRaiders)) return null;
+
+  const eligibleNames = new Set<string>();
+  const eligibleCharacterIds = new Set<number>();
+
+  for (const entry of selection.eligibleRaiders) {
+    if (entry.name) eligibleNames.add(normalizeNameKey(entry.name));
+    if (typeof entry.id === 'number' && Number.isFinite(entry.id)) {
+      eligibleCharacterIds.add(entry.id);
+    }
+  }
+
+  const raidersFile = artifactPath(stateDir, ARTIFACTS.raiders);
+  if (fs.existsSync(raidersFile)) {
+    for (const r of loadRaiders(stateDir, { persistSeed: false })) {
+      if (r.name) eligibleNames.add(normalizeNameKey(r.name));
+      if (typeof r.id === 'number' && Number.isFinite(r.id)) {
+        eligibleCharacterIds.add(r.id);
+      }
+    }
+  }
+
+  return {
+    eligibleNames,
+    eligibleCharacterIds,
+    excludeIneligible: options.excludeIneligible ?? true,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Core Scoring Function
 // ---------------------------------------------------------------------------
 
@@ -361,6 +448,17 @@ export function scoreSnapshots(
   const parseTarget = policy.performance.parseTargetPercentile;
   const scorecards: RaiderScorecard[] = [];
   const allFixList: ImprovementPoint[] = [];
+  const excludedPugs: ExcludedPugEntry[] = [];
+
+  // Pre-normalize T16 eligibility sets once per scoring run.
+  const eligibilityCfg = options.eligibility ?? null;
+  const eligibleNameSet = eligibilityCfg
+    ? new Set(Array.from(eligibilityCfg.eligibleNames ?? [], normalizeNameKey).filter(Boolean))
+    : null;
+  const eligibleIdSet = eligibilityCfg
+    ? new Set(Array.from(eligibilityCfg.eligibleCharacterIds ?? []).filter(id => typeof id === 'number' && Number.isFinite(id)))
+    : null;
+  const excludeIneligible = eligibilityCfg ? (eligibilityCfg.excludeIneligible ?? true) : false;
 
   for (const [raiderKey, raiderSnaps] of byRaider.entries()) {
     const latest = raiderSnaps[raiderSnaps.length - 1];
@@ -368,8 +466,9 @@ export function scoreSnapshots(
     let className = latest.raider.className;
     let specName: string | null = latest.raider.specName;
     let roleHint: 'tank' | 'healer' | 'dps' | null = latest.raider.role ?? null;
+    let characterId: number | null = latest.raider.characterId ?? null;
 
-    // Prefer the latest snapshot carrying a known className/specName/role so
+    // Prefer the latest snapshot carrying a known className/specName/role/characterId so
     // a trailing wipe (where rankings were skipped) never blanks out a known spec.
     for (let i = raiderSnaps.length - 1; i >= 0; i--) {
       const r = raiderSnaps[i].raider;
@@ -382,6 +481,9 @@ export function scoreSnapshots(
       if (!roleHint && r.role) {
         roleHint = r.role;
       }
+      if (characterId === null && typeof r.characterId === 'number') {
+        characterId = r.characterId;
+      }
     }
 
     const lookup = lookupSpecStandard(standards, { className, specName, role: roleHint });
@@ -390,9 +492,38 @@ export function scoreSnapshots(
     const role: Role | 'unknown' = spec ? spec.role : (fallback ? fallback.role : 'unknown');
     const classSpec = formatClassSpec(className, specName, spec);
 
+    // T16 Raider eligibility check: eligible iff in guild-tagged report or raiders.json
+    const isEligible = !eligibilityCfg
+      ? true
+      : (eligibleNameSet!.has(raiderKey) ||
+         (characterId !== null && eligibleIdSet!.has(characterId)));
+
+    if (!isEligible && excludeIneligible) {
+      excludedPugs.push({
+        raiderName,
+        classSpec,
+        characterId,
+        reportCodes: [...new Set(raiderSnaps.map(s => s.reportCode))].sort(compareAscii),
+        reason: 'Not in any guild-tagged report or raiders.json (personal-log pug)',
+      });
+      continue;
+    }
+
     const hardFlags: ImprovementPoint[] = [];
     const softPoints: ImprovementPoint[] = [];
     const reviewPoints: ImprovementPoint[] = [];
+
+    if (!isEligible) {
+      reviewPoints.push({
+        raiderName,
+        classSpec,
+        category: 'Governance',
+        flagId: 'FLAGGED_FOR_REVIEW',
+        severity: 'REVIEW',
+        issue: 'Non-guild participant (personal-log only)',
+        whatToDo: `Confirm whether ${raiderName} is a guild member (add via \`raiders add\`) or a pug; included only because --include-pugs is set`,
+      });
+    }
 
     if (!lookup.found) {
       reviewPoints.push({
@@ -671,7 +802,8 @@ export function scoreSnapshots(
       specName,
       classSpec,
       role,
-      flaggedForReview: !lookup.found,
+      eligible: isEligible,
+      flaggedForReview: !lookup.found || !isEligible,
       fightsEvaluated: raiderSnaps.length,
       raidNights: [...new Set(raiderSnaps.map(s => s.raidNight))].sort(compareAscii),
       avgItemLevel,
@@ -707,6 +839,8 @@ export function scoreSnapshots(
     compareAscii(a.issue, b.issue),
   );
 
+  excludedPugs.sort((a, b) => compareAscii(a.raiderName, b.raiderName));
+
   return {
     schemaVersion: '1.0.0',
     standardsVersion: standards.standardsVersion,
@@ -720,5 +854,6 @@ export function scoreSnapshots(
     snapshotCount: sortedSnaps.length,
     raiders: scorecards,
     fixList: allFixList,
+    excludedPugs,
   };
 }
