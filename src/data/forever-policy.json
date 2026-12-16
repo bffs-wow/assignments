@@ -1,0 +1,183 @@
+{
+  "schemaVersion": "1.0.0",
+  "policyVersion": "2026-12-17",
+  "effectiveFrom": "2026-12-17",
+  "approvedBy": "seanmarthur",
+  "standardsVersionRef": "2026-12-16",
+  "decisionRef": "https://github.com/bffs-wow/assignments/issues/70#issuecomment-7779928567",
+  "defaultContext": "baseline",
+  "contexts": {
+    "baseline": {
+      "description": "G3 (2026-12-17) guild minimum line: affordable non-Nexus enchants + Armor Kits valid; Shoulders and Head/Leg Arcanums exempt at minimum; tanks must have a flask; non-tank flask optional; cheap role elixirs, weapon oil/stone where applicable, feast/food, encounter-required potions.",
+      "enchantTier": "minimum",
+      "consumableTier": "minimum",
+      "armorKitsAccepted": true,
+      "exemptSlots": [
+        "shoulders",
+        "head"
+      ],
+      "headLegArcanumExempt": true,
+      "flaskPolicy": {
+        "requiredRoles": [
+          "tank"
+        ],
+        "optionalRoles": [
+          "healer",
+          "dps"
+        ]
+      },
+      "consumableRequirements": {
+        "minElixirs": 1,
+        "foodRequired": true,
+        "feastSatisfiesFood": true,
+        "weaponBuffRequiredWhenApplicable": true,
+        "encounterPotionsRequired": true
+      }
+    },
+    "progression": {
+      "description": "Optional progression override (R4 §6.6): raises enchant and consumable tiers to good while keeping tank flask mandatory and non-tank flask optional.",
+      "enchantTier": "good",
+      "consumableTier": "good",
+      "armorKitsAccepted": true,
+      "exemptSlots": [
+        "shoulders"
+      ],
+      "headLegArcanumExempt": false,
+      "flaskPolicy": {
+        "requiredRoles": [
+          "tank"
+        ],
+        "optionalRoles": [
+          "healer",
+          "dps"
+        ]
+      },
+      "consumableRequirements": {
+        "minElixirs": 2,
+        "foodRequired": true,
+        "feastSatisfiesFood": true,
+        "weaponBuffRequiredWhenApplicable": true,
+        "encounterPotionsRequired": true
+      }
+    }
+  },
+  "performance": {
+    "parseMetric": "ilvl-average-bracket",
+    "parseTargetPercentile": 50,
+    "description": "WCL ilvl-normalized parse compared against ~50th percentile in the raider's ilvl-average bracket; below target produces a fixable improvement point."
+  },
+  "dimensions": {
+    "preparedness": {
+      "enforcement": "hard_flag",
+      "description": "Hard flags for missing required core-slot enchant, tank missing flask, or missing minimum consumables (food, elixir, weapon buff where applicable)."
+    },
+    "performance": {
+      "enforcement": "fixable_point",
+      "description": "Spec-normalized ilvl-average bracket parse compared against 50th percentile target."
+    },
+    "mechanics": {
+      "enforcement": "display_and_fixable",
+      "description": "Deaths and clear avoidable damage plus tracked debuff uptime (displayed and flagged as fixable where clear)."
+    },
+    "attendance": {
+      "enforcement": "display_only",
+      "description": "RaidHelper attendance trend displayed on officer roll-up; not a hard flag in v1."
+    }
+  },
+  "flags": [
+    {
+      "id": "MISSING_CORE_ENCHANT",
+      "dimension": "preparedness",
+      "severity": "hard",
+      "countsAsViolation": true,
+      "description": "Required core gear slot has permanentEnchant == 0 (truly unenchanted).",
+      "fixTemplate": "Missing {slot} enchant (minimum: {examples})"
+    },
+    {
+      "id": "TANK_MISSING_FLASK",
+      "dimension": "preparedness",
+      "severity": "hard",
+      "countsAsViolation": true,
+      "description": "Tank raider has no active flask aura during raid encounter (hard G3 requirement).",
+      "fixTemplate": "Tank missing flask (use {examples})"
+    },
+    {
+      "id": "MISSING_FOOD",
+      "dimension": "preparedness",
+      "severity": "hard",
+      "countsAsViolation": true,
+      "description": "Raider lacks Well Fed / guild feast food buff.",
+      "fixTemplate": "Missing food buff (eat Feast or {examples})"
+    },
+    {
+      "id": "MISSING_ELIXIR",
+      "dimension": "preparedness",
+      "severity": "hard",
+      "countsAsViolation": true,
+      "description": "Raider has fewer than the policy minimum active role elixirs.",
+      "fixTemplate": "Missing minimum elixir ({examples})"
+    },
+    {
+      "id": "MISSING_WEAPON_BUFF",
+      "dimension": "preparedness",
+      "severity": "hard",
+      "countsAsViolation": true,
+      "description": "Raider whose spec uses weapon oils/stones has no active weapon buff.",
+      "fixTemplate": "Missing weapon oil/stone ({examples})"
+    },
+    {
+      "id": "BELOW_ILVL_PARSE_TARGET",
+      "dimension": "performance",
+      "severity": "fixable",
+      "countsAsViolation": true,
+      "description": "Raider ilvl-average bracket parse is below the 50th percentile target.",
+      "fixTemplate": "ilvl-avg parse {actual}% below {target}% target"
+    },
+    {
+      "id": "MECHANICS_DEATHS_OR_AVOIDABLE",
+      "dimension": "mechanics",
+      "severity": "fixable",
+      "countsAsViolation": true,
+      "description": "Avoidable death or clear avoidable damage spike in encounter.",
+      "fixTemplate": "{deaths} avoidable death(s) / avoidable damage on {encounter}"
+    },
+    {
+      "id": "MECHANICS_DEBUFF_UPTIME",
+      "dimension": "mechanics",
+      "severity": "display",
+      "countsAsViolation": false,
+      "description": "Tracked raid debuff/utility uptime (displayed; promoted to fixable where clear).",
+      "fixTemplate": "Low {debuff} uptime ({actual}%)"
+    },
+    {
+      "id": "ATTENDANCE_TREND",
+      "dimension": "attendance",
+      "severity": "display",
+      "countsAsViolation": false,
+      "description": "RaidHelper attendance percentage displayed on roster roll-up (never a hard flag in v1).",
+      "fixTemplate": "Attendance: {attendance}%"
+    },
+    {
+      "id": "FLAGGED_FOR_REVIEW",
+      "dimension": "governance",
+      "severity": "review",
+      "countsAsViolation": false,
+      "description": "Unrecognized enchant ID, consumable buff, or unknown class/spec (R4 §6.5: 0 penalty; queued for standards refresh).",
+      "fixTemplate": "Review unrecognized {kind}: {detail}"
+    },
+    {
+      "id": "STANDARDS_STALE",
+      "dimension": "governance",
+      "severity": "review",
+      "countsAsViolation": false,
+      "description": "Active date is past forever-standards.json refreshAfter (R4 §6.5: warn and continue scoring).",
+      "fixTemplate": "standards stale (v{standardsVersion}, refreshAfter {refreshAfter}): re-verify"
+    }
+  ],
+  "degradation": {
+    "unknownEnchantPenalty": 0,
+    "unknownConsumablePenalty": 0,
+    "unknownSpecFallback": "class-or-role-baseline",
+    "staleStandardsBehavior": "warn-and-continue"
+  }
+}

@@ -34,6 +34,22 @@ Artifacts land in `.cache/cli/` by default (override with `--state <dir>`):
 
 ---
 
+## Improvement-Points Standards & Guild Policy
+
+Machine-readable Phase 1 enchant/consumable standards and guild enforcement policy (derived from [R4](docs/research/r4-forever-consumable-standards.md) and G3 [#70](https://github.com/bffs-wow/assignments/issues/70), tracked in [#81](https://github.com/bffs-wow/assignments/issues/81)):
+
+- **`src/data/forever-standards.json`** — Versioned research catalog across all 9 classes / 28 specs with R4 §6 metadata (`schemaVersion`, `standardsVersion`, `gamePhase`, `gamePatch`, `sources`, `reviewedBy`, `refreshAfter`), minimum/good/BiS enchant allowlists, accepted Leatherworking Armor Kits, role applicability (e.g., Hunter scopes, shields/off-hands, weapon oil/stone applicability), and tiered consumables. No `gems` key (WoW Forever has no gems).
+- **`src/data/forever-policy.json`** — Dated guild enforcement policy decoupled from the research catalog: tanks require a flask (hard flag), non-tank flasks optional, ~50th percentile `ilvl-average-bracket` parse target, and explicit hard-flag vs display-metric definitions.
+- **`src/shared/forever-standards.ts`** — Valibot-validated loader, class/spec/role lookup (gracefully emits `FLAGGED_FOR_REVIEW` with role fallback on unknown specs), policy helpers, and `checkStandardsFreshness()` (`today > refreshAfter` warning).
+
+### Refresh Procedure
+Follow **§6 (Drift, Refresh & Policy-Separation Model)** of `docs/research/r4-forever-consumable-standards.md`:
+1. Re-fetch the Method.gg master/spec guides and cross-check sources (§6.2) when a patch, phase launch, economy shift, `refreshAfter` expiry, or repeated `FLAGGED_FOR_REVIEW` signal triggers a refresh (§6.3).
+2. Update `src/data/forever-standards.json`, bump `standardsVersion` and `refreshAfter`, and open a review PR with a categorized diff for raid-lead approval (`reviewedBy: "seanmarthur"`).
+3. Adjust guild enforcement rules independently in `src/data/forever-policy.json` (bumping `policyVersion` / `effectiveFrom`) without rewriting the 28-spec catalog.
+
+---
+
 ## CLI Usage
 
 Build first (`npm run build`), then run directly or inspect commands:
