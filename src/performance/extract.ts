@@ -25,6 +25,7 @@
  */
 import type WCLService from '../services/wcl.ts';
 import { WCLServiceError } from '../services/wcl.ts';
+import { TalentTreeSpecClassifier } from './talent-tree.ts';
 import {
   COSMETIC_SLOT_INDICES,
   EXTRACTION_SCHEMA_VERSION,
@@ -167,13 +168,13 @@ const EXTRACT_REPORT_PROBE_QUERY = /* GraphQL */ `
         startTime
         endTime
         zone { id name }
-        rankedCharacters { id name }
+        rankedCharacters { id name server { slug region { slug } } }
         fights {
           id name startTime endTime encounterID kill difficulty size
           bossPercentage fightPercentage lastPhase
         }
         masterData {
-          actors { id name type subType petOwner }
+          actors { id gameID name type subType server petOwner }
           abilities { gameID name }
         }
       }
@@ -291,6 +292,154 @@ export function buildBatchEncounterBracketQuery(
 `;
 }
 
+export interface CharacterByNameTarget {
+  name: string;
+  serverSlug: string;
+  serverRegion: string;
+}
+
+/**
+ * Build a deterministic batched GraphQL query looking up ilvl-bracket encounter
+ * rankings (`byBracket: true`) by `(name, serverSlug, serverRegion)` for players
+ * absent from `report.rankings` and `rankedCharacters` (Issue #96 / T17).
+ *
+ * Uses GraphQL variables so names with spaces or punctuation (e.g.
+ * `"Ragorog Deathweaver"`) require no manual string escaping.
+ */
+export function buildBatchEncounterBracketByNameQuery(
+  targets: ReadonlyArray<CharacterByNameTarget>,
+  encounterId: number,
+  metric: 'dps' | 'hps',
+): { query: string; variables: Record<string, string>; aliasMap: Array<{ alias: string; target: CharacterByNameTarget }> } {
+  const sorted = [...targets].sort((a, b) =>
+    a.name.toLowerCase().localeCompare(b.name.toLowerCase()) ||
+    a.serverSlug.localeCompare(b.serverSlug),
+  );
+  const varDecls: string[] = [];
+  const fields: string[] = [];
+  const variables: Record<string, string> = {};
+  const aliasMap: Array<{ alias: string; target: CharacterByNameTarget }> = [];
+
+  sorted.forEach((target, idx) => {
+    const alias = `cn_${idx}`;
+    varDecls.push(`$n${idx}: String!`, `$s${idx}: String!`, `$r${idx}: String!`);
+    variables[`n${idx}`] = target.name;
+    variables[`s${idx}`] = target.serverSlug;
+    variables[`r${idx}`] = target.serverRegion;
+    fields.push(
+      `${alias}: character(name: $n${idx}, serverSlug: $s${idx}, serverRegion: $r${idx}) { id name encounterRankings(encounterID: ${encounterId}, byBracket: true, metric: ${metric}) }`,
+    );
+    aliasMap.push({ alias, target });
+  });
+
+  const query = /* GraphQL */ `
+  query BatchEncounterBracketRankingsByName(${varDecls.join(', ')}) {
+    characterData {
+      ${fields.join('\n      ')}
+    }
+    ${RATE_LIMIT_FIELD}
+  }
+`;
+  return { query, variables, aliasMap };
+}
+
+export interface SummaryPlayerInfo {
+  actorId: number | null;
+  gameId: number | null;
+  name: string;
+  className: string | null;
+  specName: string | null;
+  role: 'tank' | 'healer' | 'dps' | null;
+  server: string | null;
+  region: string | null;
+  talentTree: unknown;
+}
+
+/**
+ * Parse WCL `table(Summary)` JSON scalar (`data.composition` + `data.playerDetails`)
+ * into per-player spec/role/server metadata (0 DB pts, covers unranked players
+ * and wipes where `report.rankings` omits players; Issue #96 / T17).
+ */
+export function parseSummaryTableSpecs(tableData: unknown): {
+  byName: Map<string, SummaryPlayerInfo>;
+  byActorId: Map<number, SummaryPlayerInfo>;
+} {
+  const byName = new Map<string, SummaryPlayerInfo>();
+  const byActorId = new Map<number, SummaryPlayerInfo>();
+  const root = (tableData ?? {}) as Record<string, any>;
+  const dataObj = (root.data ?? root) as Record<string, any>;
+
+  const upsert = (incoming: SummaryPlayerInfo) => {
+    const key = normalizeRankingName(incoming.name);
+    const prev = (incoming.actorId !== null ? byActorId.get(incoming.actorId) : undefined) ?? byName.get(key);
+    const merged: SummaryPlayerInfo = {
+      actorId: incoming.actorId ?? prev?.actorId ?? null,
+      gameId: incoming.gameId ?? prev?.gameId ?? null,
+      name: incoming.name || prev?.name || '',
+      className: incoming.className ?? prev?.className ?? null,
+      specName: incoming.specName ?? prev?.specName ?? null,
+      role: incoming.role ?? prev?.role ?? null,
+      server: incoming.server ?? prev?.server ?? null,
+      region: incoming.region ?? prev?.region ?? null,
+      talentTree: incoming.talentTree ?? prev?.talentTree ?? null,
+    };
+    if (key) byName.set(key, merged);
+    if (merged.actorId !== null) byActorId.set(merged.actorId, merged);
+  };
+
+  if (Array.isArray(dataObj.composition)) {
+    for (const c of dataObj.composition) {
+      if (!c || typeof c !== 'object' || typeof c.name !== 'string' || !c.name.trim()) continue;
+      const firstSpec = Array.isArray(c.specs) && c.specs.length > 0 ? c.specs[0] : null;
+      const specName = extractSpecString(firstSpec?.spec ?? firstSpec);
+      const rawRole = normalizeRankingRole(firstSpec?.role);
+      upsert({
+        actorId: typeof c.id === 'number' ? c.id : null,
+        gameId: toOptionalPositiveInt(c.guid),
+        name: c.name.trim(),
+        className: resolveWclClassName(c.type),
+        specName,
+        role: rawRole === 'unknown' ? null : rawRole,
+        server: null,
+        region: null,
+        talentTree: null,
+      });
+    }
+  }
+
+  const pd = dataObj.playerDetails;
+  if (pd && typeof pd === 'object') {
+    const buckets: Array<[string, 'tank' | 'healer' | 'dps']> = [
+      ['tanks', 'tank'],
+      ['healers', 'healer'],
+      ['dps', 'dps'],
+    ];
+    for (const [bucketKey, roleLabel] of buckets) {
+      const list = Array.isArray(pd[bucketKey]) ? pd[bucketKey] : [];
+      for (const p of list) {
+        if (!p || typeof p !== 'object' || typeof p.name !== 'string' || !p.name.trim()) continue;
+        let specName = Array.isArray(p.specs) && p.specs.length > 0 ? extractSpecString(p.specs[0]) : null;
+        if (!specName && typeof p.icon === 'string' && p.icon.includes('-')) {
+          specName = extractSpecString(p.icon.split('-').slice(1).join('-'));
+        }
+        upsert({
+          actorId: typeof p.id === 'number' ? p.id : null,
+          gameId: toOptionalPositiveInt(p.guid),
+          name: p.name.trim(),
+          className: resolveWclClassName(p.type),
+          specName,
+          role: roleLabel,
+          server: typeof p.server === 'string' && p.server.trim() ? p.server.trim() : null,
+          region: typeof p.region === 'string' && p.region.trim() ? p.region.trim() : null,
+          talentTree: Array.isArray(p.combatantInfo?.talentTree) ? p.combatantInfo.talentTree : null,
+        });
+      }
+    }
+  }
+
+  return { byName, byActorId };
+}
+
 export interface MatchedBracketRank {
   bracketPercent: number;
   specName: string | null;
@@ -404,6 +553,17 @@ export interface ExtractFightOptions {
   includeBracketParses?: boolean;
   /** Max characters per batched `encounterRankings(byBracket: true)` query (default: 20). */
   bracketBatchSize?: number;
+  /**
+   * Fetch `table(Summary)` (1 app pt, 0 DB pts) when any player lacks a spec
+   * from `report.rankings` (e.g. unranked players like Ragorog or wipe fights).
+   * Default: true.
+   */
+  includeSummaryFallback?: boolean;
+  /**
+   * Optional shared `TalentTreeSpecClassifier` for cross-fight calibration of
+   * `CombatantInfo.talentTree` nodeIDs (Issue #96 / T17).
+   */
+  talentTreeClassifier?: TalentTreeSpecClassifier;
   /** Resolve permanent/temporary enchant IDs via batched gameData.enchant (default: true). */
   resolveEnchantNames?: boolean;
   /** Override extraction timestamp (ISO-8601) for deterministic tests. */
@@ -687,12 +847,19 @@ function extractSpecString(raw: unknown): string | null {
  * Fallback spec resolution from a CombatantInfo event when report.rankings
  * does not carry the player (e.g. wipes or unranked fights).
  *
- * Checks `specName` / `spec` first, then Classic/Forever 3-tree talent counts
- * (`talents: [{ id: pts1 }, { id: pts2 }, { id: pts3 }]` where each id <= 71).
+ * Resolution order:
+ *   1. Direct `specName` / `spec` string on CombatantInfo.
+ *   2. Legacy Classic 3-tree talent counts (`talents: [{ id: pts1 }, { id: pts2 }, { id: pts3 }]`).
+ *   3. WoW Forever `talentTree: [{ id, rank, nodeID }]` classified via calibrated
+ *      ranked-peer profiles + static Forever seed (`TalentTreeSpecClassifier`; Issue #96 / T17).
  */
 export function resolveCombatantSpecName(
   ci: Record<string, any> | null | undefined,
   className: string | null | undefined,
+  options: {
+    talentTreeClassifier?: TalentTreeSpecClassifier;
+    useTalentTreeSeed?: boolean;
+  } = {},
 ): string | null {
   if (!ci || typeof ci !== 'object') return null;
   const direct = extractSpecString(ci.specName ?? ci.spec);
@@ -713,6 +880,13 @@ export function resolveCombatantSpecName(
         }
       }
     }
+  }
+
+  if (Array.isArray(ci.talentTree) && ci.talentTree.length > 0 && className) {
+    const classifier = options.talentTreeClassifier
+      ?? new TalentTreeSpecClassifier({ useSeed: options.useTalentTreeSeed ?? true });
+    const match = classifier.classify(className, ci.talentTree);
+    if (match) return match.specName;
   }
   return null;
 }
@@ -1067,10 +1241,13 @@ export async function extractFight(
     includeHealerRankings = false,
     includeBracketParses = true,
     bracketBatchSize = BRACKET_BATCH_SIZE,
+    includeSummaryFallback = true,
+    talentTreeClassifier,
     resolveEnchantNames = true,
     now = () => new Date().toISOString(),
   } = options;
 
+  const classifier = talentTreeClassifier ?? new TalentTreeSpecClassifier();
   const ledger = new CostLedgerTracker();
 
   // 1. Report probe (fights + masterData) — cached 7d keyed on code alone.
@@ -1115,14 +1292,23 @@ export async function extractFight(
   };
 
   // Master data lookup maps
-  const actorMap = new Map<number, { id: number; name: string; type: string; subType: string }>();
+  const actorMap = new Map<number, {
+    id: number;
+    gameId: number | null;
+    name: string;
+    type: string;
+    subType: string;
+    server: string | null;
+  }>();
   for (const a of (report.masterData?.actors ?? []) as Array<Record<string, any>>) {
     if (typeof a.id !== 'number') continue;
     actorMap.set(a.id, {
       id: a.id,
+      gameId: toOptionalPositiveInt(a.gameID),
       name: String(a.name ?? `Actor ${a.id}`),
       type: String(a.type ?? ''),
       subType: String(a.subType ?? 'Unknown'),
+      server: typeof a.server === 'string' && a.server.trim() ? a.server.trim() : null,
     });
   }
   const abilityMap = new Map<number, string>();
@@ -1132,10 +1318,18 @@ export async function extractFight(
     }
   }
   const rankedCharIdByName = new Map<string, number>();
+  let defaultServerSlug: string | null = null;
+  let defaultServerRegion: string | null = null;
   for (const rc of (report.rankedCharacters ?? []) as Array<Record<string, any>>) {
     const cid = toOptionalPositiveInt(rc?.id);
     if (cid !== null && typeof rc?.name === 'string' && rc.name.length > 0) {
       rankedCharIdByName.set(rc.name.toLowerCase(), cid);
+    }
+    if (!defaultServerSlug && typeof rc?.server?.slug === 'string' && rc.server.slug.trim()) {
+      defaultServerSlug = rc.server.slug.trim().toLowerCase();
+    }
+    if (!defaultServerRegion && typeof rc?.server?.region?.slug === 'string' && rc.server.region.slug.trim()) {
+      defaultServerRegion = rc.server.region.slug.trim().toUpperCase();
     }
   }
 
@@ -1327,6 +1521,9 @@ export async function extractFight(
   let hpsRankings = new Map<string, RaiderParseFact>();
   let rankingsAvailable = false;
   let rankingsNote = 'Skipped by option (includeRankings=false).';
+  const summaryByName = new Map<string, SummaryPlayerInfo>();
+  const summaryByActorId = new Map<number, SummaryPlayerInfo>();
+  let summaryFetched = false;
 
   if (includeRankings && !fightMeta.kill) {
     rankingsNote = 'Skipped on wipe (WCL report.rankings only populates for kills; 0 API points spent).';
@@ -1354,15 +1551,72 @@ export async function extractFight(
 
       rankingsAvailable = dpsRankings.size > 0 || hpsRankings.size > 0;
 
+      // 6a. Calibrate talentTree classifier from ranked players in this fight, and
+      // lazily fetch table(Summary) (1 app pt, 0 DB pts) if any player lacks a spec.
+      let anyMissingSpecAfterRankings = false;
+      for (const ci of combatantEvents) {
+        const sourceID = typeof ci.sourceID === 'number' ? ci.sourceID : null;
+        if (sourceID === null) continue;
+        const actor = actorMap.get(sourceID);
+        const rName = actor?.name ?? (typeof ci.sourceName === 'string' ? ci.sourceName : null);
+        if (!rName) continue;
+        const rankedCid = rankedCharIdByName.get(rName.toLowerCase()) ?? null;
+        const dpsEntry = lookupRankingEntry(dpsRankings, rName, rankedCid);
+        const hpsEntry = lookupRankingEntry(hpsRankings, rName, rankedCid);
+        const knownSpec = dpsEntry?.specName ?? hpsEntry?.specName ?? null;
+        const knownClass = dpsEntry?.className ?? hpsEntry?.className ?? resolveWclClassName(actor?.subType) ?? resolveWclClassName(ci.className ?? ci.class ?? ci.classID);
+        if (knownSpec && knownClass && Array.isArray(ci.talentTree) && ci.talentTree.length > 0) {
+          classifier.observe(knownClass, knownSpec, ci.talentTree);
+        } else if (!knownSpec) {
+          anyMissingSpecAfterRankings = true;
+        }
+      }
+
       // 6b. Populate ilvl-bracket parses via batched character.encounterRankings(byBracket:true)
-      // when report.rankings does not provide bracketPercent (live Forever behavior).
+      // when report.rankings does not provide bracketPercent (live Forever behavior),
+      // including by-name fallback for unranked players absent from rankedCharacters (T17).
       let bracketMatchedCount = 0;
       let bracketAttemptedCount = 0;
       let bracketErrorNote = '';
 
+      // Fetch table(Summary) before by-name bracket lookup when needed so we also
+      // know unranked players' server/region/role (0 DB pts, 1 app pt, cached 7d).
+      if (anyMissingSpecAfterRankings && includeSummaryFallback) {
+        try {
+          const summaryData = await ledger.run(wcl, 'table(Summary)', () =>
+            wcl.executeQuery(EXTRACT_TABLE_QUERY, {
+              code: reportCode,
+              fightId: fightMeta.fightId,
+              dataType: 'Summary',
+              start: startTime,
+              end: endTime,
+            }, { useCache, cacheTtlSeconds: SEVEN_DAYS }),
+          );
+          const parsed = parseSummaryTableSpecs(summaryData?.reportData?.report?.table);
+          for (const info of parsed.byName.values()) {
+            summaryByName.set(normalizeRankingName(info.name), info);
+            if (info.actorId !== null) summaryByActorId.set(info.actorId, info);
+            if (info.className && info.specName && Array.isArray(info.talentTree) && info.talentTree.length > 0) {
+              classifier.observe(info.className, info.specName, info.talentTree);
+            }
+          }
+          summaryFetched = true;
+        } catch {
+          // Graceful degradation: talentTree classifier still resolves specs offline.
+        }
+      }
+
       if (includeBracketParses && fightMeta.encounterId > 0) {
         const dpsNeedBracket = new Map<number, string>(); // charId -> lowerName
         const hpsNeedBracket = new Map<number, string>(); // charId -> lowerName
+        const dpsNeedByName = new Map<string, CharacterByNameTarget>(); // lowerName -> target
+        const hpsNeedByName = new Map<string, CharacterByNameTarget>(); // lowerName -> target
+
+        const toServerSlug = (raw: string | null | undefined): string | null => {
+          if (!raw) return null;
+          const slug = raw.trim().toLowerCase().replace(/['’]/g, '').replace(/\s+/g, '-');
+          return slug || null;
+        };
 
         for (const ci of combatantEvents) {
           const sourceID = typeof ci.sourceID === 'number' ? ci.sourceID : null;
@@ -1375,17 +1629,66 @@ export async function extractFight(
           const dpsEntry = lookupRankingEntry(dpsRankings, rName, rankedCid);
           const hpsEntry = lookupRankingEntry(hpsRankings, rName, rankedCid);
           const charId = dpsEntry?.characterId ?? hpsEntry?.characterId ?? rankedCid;
-          if (charId === null) continue;
+          const summaryInfo = summaryByActorId.get(sourceID) ?? summaryByName.get(lower) ?? null;
+          const isHealer = dpsEntry?.role === 'healer' || hpsEntry?.role === 'healer' || summaryInfo?.role === 'healer';
 
-          const isHealer = dpsEntry?.role === 'healer' || hpsEntry?.role === 'healer';
-          if (isHealer) {
-            if ((hpsEntry?.bracketPercent ?? null) === null) {
-              hpsNeedBracket.set(charId, lower);
+          if (charId !== null) {
+            if (isHealer) {
+              if ((hpsEntry?.bracketPercent ?? null) === null) {
+                hpsNeedBracket.set(charId, lower);
+              }
+            } else if ((dpsEntry?.bracketPercent ?? null) === null) {
+              dpsNeedBracket.set(charId, lower);
             }
-          } else if ((dpsEntry?.bracketPercent ?? null) === null) {
-            dpsNeedBracket.set(charId, lower);
+          } else {
+            // T17: Unranked player absent from both report.rankings and rankedCharacters —
+            // attempt character(name, serverSlug, serverRegion).encounterRankings(byBracket:true)
+            // when server + region are known.
+            const serverSlug = toServerSlug(summaryInfo?.server ?? actor?.server) ?? defaultServerSlug;
+            const serverRegion = (summaryInfo?.region ?? defaultServerRegion)?.toUpperCase() ?? null;
+            if (serverSlug && serverRegion) {
+              const target: CharacterByNameTarget = { name: rName, serverSlug, serverRegion };
+              if (isHealer) {
+                if ((hpsEntry?.bracketPercent ?? null) === null) {
+                  hpsNeedByName.set(lower, target);
+                }
+              } else if ((dpsEntry?.bracketPercent ?? null) === null) {
+                dpsNeedByName.set(lower, target);
+              }
+            }
           }
         }
+
+        const recordMatchedBracket = (
+          lowerName: string,
+          cid: number | null,
+          metric: 'dps' | 'hps',
+          matched: MatchedBracketRank,
+        ) => {
+          const targetMap = metric === 'hps' ? hpsRankings : dpsRankings;
+          const existing = targetMap.get(lowerName);
+          if (existing) {
+            targetMap.set(lowerName, {
+              ...existing,
+              bracketPercent: matched.bracketPercent,
+              specName: existing.specName ?? matched.specName,
+              amount: existing.amount > 0 ? existing.amount : (matched.amount ?? existing.amount),
+              characterId: existing.characterId ?? cid,
+            });
+          } else {
+            const dpsPeer = dpsRankings.get(lowerName);
+            targetMap.set(lowerName, {
+              metric,
+              role: metric === 'hps' ? 'healer' : (dpsPeer?.role ?? 'unknown'),
+              className: dpsPeer?.className ?? null,
+              specName: matched.specName ?? dpsPeer?.specName ?? null,
+              amount: matched.amount ?? 0,
+              rankPercent: null,
+              bracketPercent: matched.bracketPercent,
+              characterId: cid,
+            });
+          }
+        };
 
         const runBracketBatches = async (
           targets: Map<number, string>,
@@ -1414,30 +1717,43 @@ export async function extractFight(
               });
               if (!matched) continue;
               bracketMatchedCount += 1;
+              recordMatchedBracket(lowerName, cid, metric, matched);
+            }
+          }
+        };
 
-              const targetMap = metric === 'hps' ? hpsRankings : dpsRankings;
-              const existing = targetMap.get(lowerName);
-              if (existing) {
-                targetMap.set(lowerName, {
-                  ...existing,
-                  bracketPercent: matched.bracketPercent,
-                  specName: existing.specName ?? matched.specName,
-                  amount: existing.amount > 0 ? existing.amount : (matched.amount ?? existing.amount),
-                  characterId: existing.characterId ?? cid,
-                });
-              } else {
-                const dpsPeer = dpsRankings.get(lowerName);
-                targetMap.set(lowerName, {
-                  metric,
-                  role: metric === 'hps' ? 'healer' : (dpsPeer?.role ?? 'unknown'),
-                  className: dpsPeer?.className ?? null,
-                  specName: matched.specName ?? dpsPeer?.specName ?? null,
-                  amount: matched.amount ?? 0,
-                  rankPercent: null,
-                  bracketPercent: matched.bracketPercent,
-                  characterId: cid,
-                });
+        const runBracketByNameBatches = async (
+          targets: Map<string, CharacterByNameTarget>,
+          metric: 'dps' | 'hps',
+        ) => {
+          const entries = [...targets.values()];
+          const chunkSize = Math.max(1, bracketBatchSize);
+          for (let i = 0; i < entries.length; i += chunkSize) {
+            const chunk = entries.slice(i, i + chunkSize);
+            bracketAttemptedCount += chunk.length;
+            const built = buildBatchEncounterBracketByNameQuery(chunk, fightMeta.encounterId, metric);
+            const batchData = await ledger.run(
+              wcl,
+              `character.encounterRankings(byBracket:${metric},byName:${chunk.length})`,
+              () => wcl.executeQuery(built.query, built.variables, { useCache, cacheTtlSeconds: ONE_HOUR }),
+            );
+            const cd = batchData?.characterData ?? {};
+            for (const { alias, target } of built.aliasMap) {
+              const charNode = cd[alias];
+              if (!charNode) continue;
+              const resolvedCid = toOptionalPositiveInt(charNode.id);
+              const lowerName = target.name.toLowerCase();
+              if (resolvedCid !== null && !rankedCharIdByName.has(lowerName)) {
+                rankedCharIdByName.set(lowerName, resolvedCid);
               }
+              const matched = matchFightBracketRank(charNode.encounterRankings, {
+                reportCode,
+                fightId: fightMeta.fightId,
+                fightStartEpochMs: reportStartTime + startTime,
+              });
+              if (!matched) continue;
+              bracketMatchedCount += 1;
+              recordMatchedBracket(lowerName, resolvedCid, metric, matched);
             }
           }
         };
@@ -1445,6 +1761,8 @@ export async function extractFight(
         try {
           if (dpsNeedBracket.size > 0) await runBracketBatches(dpsNeedBracket, 'dps');
           if (hpsNeedBracket.size > 0) await runBracketBatches(hpsNeedBracket, 'hps');
+          if (dpsNeedByName.size > 0) await runBracketByNameBatches(dpsNeedByName, 'dps');
+          if (hpsNeedByName.size > 0) await runBracketByNameBatches(hpsNeedByName, 'hps');
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
           bracketErrorNote = ` bracket lookup degraded cleanly (${msg})`;
@@ -1465,6 +1783,35 @@ export async function extractFight(
     }
   }
 
+  // Wipe fallback (or rankings-disabled fallback): fetch table(Summary) if any
+  // player still lacks a spec so wipes also get authoritative WCL specs + roles.
+  if (!summaryFetched && includeSummaryFallback && combatantEvents.length > 0 && (!includeRankings || !fightMeta.kill)) {
+    const anyNeedsSpec = combatantEvents.some(ci => !extractSpecString(ci.specName ?? ci.spec));
+    if (anyNeedsSpec) {
+      try {
+        const summaryData = await ledger.run(wcl, 'table(Summary)', () =>
+          wcl.executeQuery(EXTRACT_TABLE_QUERY, {
+            code: reportCode,
+            fightId: fightMeta.fightId,
+            dataType: 'Summary',
+            start: startTime,
+            end: endTime,
+          }, { useCache, cacheTtlSeconds: SEVEN_DAYS }),
+        );
+        const parsed = parseSummaryTableSpecs(summaryData?.reportData?.report?.table);
+        for (const info of parsed.byName.values()) {
+          summaryByName.set(normalizeRankingName(info.name), info);
+          if (info.actorId !== null) summaryByActorId.set(info.actorId, info);
+          if (info.className && info.specName && Array.isArray(info.talentTree) && info.talentTree.length > 0) {
+            classifier.observe(info.className, info.specName, info.talentTree);
+          }
+        }
+      } catch {
+        // Graceful degradation: talentTree classifier still resolves specs offline.
+      }
+    }
+  }
+
   // 7. Assemble per-raider extracted records (deterministic order by sourceID).
   const raiders: ExtractedRaider[] = [];
   const seenSources = new Set<number>();
@@ -1479,11 +1826,12 @@ export async function extractFight(
     const ciCharId = toOptionalPositiveInt(ci.characterID ?? ci.characterId);
     const dpsParse = lookupRankingEntry(dpsRankings, name, ciCharId);
     const hpsParse = lookupRankingEntry(hpsRankings, name, ciCharId);
+    const summaryInfo = summaryByActorId.get(sourceID) ?? summaryByName.get(normalizeRankingName(name)) ?? null;
 
     const rankingClass = dpsParse?.className ?? hpsParse?.className ?? null;
     const actorClass = resolveWclClassName(actor?.subType);
     const ciClass = resolveWclClassName(ci.className ?? ci.class ?? ci.classID);
-    const className = rankingClass ?? actorClass ?? ciClass ?? 'Unknown';
+    const className = rankingClass ?? actorClass ?? summaryInfo?.className ?? ciClass ?? 'Unknown';
 
     const gear = parseGearSlots(ci.gear, enchantCatalog);
 
@@ -1524,13 +1872,18 @@ export async function extractFight(
       : [];
 
     const derived = deriveRaiderObservations(gear, prePullAuras, deaths);
+    if (includeRankings && fightMeta.kill && rankingsAvailable && !dpsParse && !hpsParse) {
+      derived.rawFlags.push('UNRANKED_PLAYER');
+    }
     const role: 'tank' | 'healer' | 'dps' | null =
       (dpsParse?.role && dpsParse.role !== 'unknown' ? dpsParse.role : null)
       ?? (hpsParse?.role && hpsParse.role !== 'unknown' ? hpsParse.role : null)
+      ?? summaryInfo?.role
       ?? null;
     const specName = dpsParse?.specName
       ?? hpsParse?.specName
-      ?? resolveCombatantSpecName(ci, className);
+      ?? summaryInfo?.specName
+      ?? resolveCombatantSpecName(ci, className, { talentTreeClassifier: classifier });
     const characterId = dpsParse?.characterId
       ?? hpsParse?.characterId
       ?? rankedCharIdByName.get(name.toLowerCase())
