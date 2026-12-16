@@ -35,6 +35,9 @@ function makeHandlers(): { handlers: Handlers; calls: any[] } {
     review: (opts) => { calls.push(['review', opts]); },
     refine: (opts) => { calls.push(['refine', opts]); },
     explore: (opts) => { calls.push(['explore', opts]); },
+    discover: (opts) => { calls.push(['discover', opts]); },
+    raidersList: (opts) => { calls.push(['raidersList', opts]); },
+    raidersAdd: (opts) => { calls.push(['raidersAdd', opts]); },
   };
   return { handlers, calls };
 }
@@ -44,8 +47,11 @@ function makeHandlers(): { handlers: Handlers; calls: any[] } {
 // the callback on the command it is called on, and subcommand errors surface from
 // the subcommand's own _exit().
 function overrideExits(program: ReturnType<typeof createProgram>) {
-  program.exitOverride();
-  for (const cmd of program.commands) cmd.exitOverride();
+  const apply = (cmd: ReturnType<typeof createProgram>) => {
+    cmd.exitOverride();
+    for (const sub of cmd.commands) apply(sub);
+  };
+  apply(program);
   return program;
 }
 

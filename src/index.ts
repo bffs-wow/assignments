@@ -22,6 +22,9 @@ import { CommunityAnalyst } from './agents/community-analyst.ts';
 import { AssignmentGenerator } from './agents/assignment-generator.ts';
 import { AssignmentRefiner } from './agents/assignment-refiner.ts';
 import { WCLExplorer } from './agents/wcl-explorer.ts';
+import { discoverReports } from './performance/discovery.ts';
+import { addRaider, listRaiders } from './performance/raiders.ts';
+import { ARTIFACTS, artifactPath } from './state.ts';
 
 // ---------------------------------------------------------------------------
 // State dir + small JSON helpers (artifacts land in .cache/cli by default)
@@ -289,6 +292,62 @@ const handlers: Handlers = {
       const reply = await runAgent(explorer, opts.query);
       console.log(`\n[WCL Explorer Answer]:\n${reply.text}\n`);
     } catch (e) { console.error('explore failed:', errMsg(e)); process.exitCode = 1; }
+  },
+  discover: async (opts: CliOptions) => {
+    try {
+      const dir = resolveState(opts.state);
+      const wcl = wclService(opts.instance);
+      const selection = await discoverReports(wcl, {
+        stateDir: dir,
+        reportCode: opts.report,
+        night: opts.night,
+        recentReportsLimit: opts.limit,
+        useCache: opts.cache !== false,
+      });
+      const outPath = artifactPath(dir, ARTIFACTS.discovery);
+      console.log(
+        `Discovered ${selection.discoveredReportCodes.length} report(s) across ${selection.nights.length} night(s) ` +
+        `[mode=${selection.mode}, instance=${selection.instance}] -> ${outPath}`,
+      );
+      for (const n of selection.nights) {
+        console.log(`  ${n.night}: ${n.bossCount} boss(es)`);
+        for (const b of n.bosses) {
+          const splits = b.splits
+            .map(s => `S${s.splitIndex}:${s.reportCode}(${s.completeness.pulls}p/${s.completeness.kills}k${s.guild ? '' : ',personal'})`)
+            .join(', ');
+          console.log(`    ${b.bossName} [${b.encounterID} / ${b.zoneName}]: ${splits}`);
+        }
+      }
+      if (selection.rateLimit) {
+        const rl = selection.rateLimit;
+        const db = rl.databaseLimit !== null ? `, DB ${rl.databasePointsSpent}/${rl.databaseLimit}` : '';
+        console.log(`  WCL quota: app ${rl.pointsSpent}/${rl.limit}${db}`);
+      }
+    } catch (e) { console.error('discover failed:', errMsg(e)); process.exitCode = 1; }
+  },
+  raidersList: async (opts: CliOptions) => {
+    try {
+      const dir = resolveState(opts.state);
+      const raiders = listRaiders(dir);
+      console.log(`Known raiders (${raiders.length}) in ${artifactPath(dir, ARTIFACTS.raiders)}:`);
+      for (const r of raiders) {
+        const meta = [r.className, r.spec].filter(Boolean).join('/');
+        console.log(`  ${String(r.id).padEnd(12)} ${r.name}${meta ? ` (${meta})` : ''}`);
+      }
+    } catch (e) { console.error('raiders list failed:', errMsg(e)); process.exitCode = 1; }
+  },
+  raidersAdd: async (opts: CliOptions) => {
+    try {
+      const dir = resolveState(opts.state);
+      const { added, raider, raiders } = addRaider(dir, {
+        id: opts.id,
+        name: opts.name,
+        className: opts.class,
+        spec: opts.spec,
+      });
+      const verb = added ? 'Added' : 'Updated';
+      console.log(`${verb} raider ${raider.name} (${raider.id}); total ${raiders.length} in ${artifactPath(dir, ARTIFACTS.raiders)}`);
+    } catch (e) { console.error('raiders add failed:', errMsg(e)); process.exitCode = 1; }
   },
 };
 
