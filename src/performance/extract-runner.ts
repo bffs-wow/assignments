@@ -254,9 +254,44 @@ export async function runExtractionFromDiscovery(
   let totalAppPointsDelta = 0;
   let totalDbPointsDelta = 0;
 
-  for (let i = 0; i < targets.length; i++) {
-    const target = targets[i];
-    const progress = `[${i + 1}/${targets.length}]`;
+  // Track known per-(raidNight, raider) class/spec/role/characterId across the night
+  // so wipe fights (where report.rankings is skipped) still receive class+spec from
+  // kill fights on the same night. Seed from any existing snapshots in stateDir.
+  interface RaiderIdentity {
+    className: string | null;
+    specName: string | null;
+    role: 'tank' | 'healer' | 'dps' | null;
+    characterId: number | null;
+  }
+  const identityByNightRaider = new Map<string, RaiderIdentity>();
+  const recordIdentity = (
+    raidNightKey: string,
+    raider: { name: string; className?: string | null; specName?: string | null; role?: 'tank' | 'healer' | 'dps' | null; characterId?: number | null },
+  ) => {
+    const key = `${raidNightKey}|${raider.name.trim().toLowerCase()}`;
+    const prev = identityByNightRaider.get(key);
+    const validClass = raider.className && raider.className !== 'Unknown' ? raider.className : null;
+    identityByNightRaider.set(key, {
+      className: validClass ?? prev?.className ?? null,
+      specName: raider.specName ?? prev?.specName ?? null,
+      role: raider.role ?? prev?.role ?? null,
+      characterId: raider.characterId ?? prev?.characterId ?? null,
+    });
+  };
+
+  for (const nightKey of new Set(targets.map(t => t.raidNight))) {
+    for (const snap of readSnapshots(stateDir, { raidNight: nightKey })) {
+      recordIdentity(nightKey, snap.raider);
+    }
+  }
+
+  // Extract kills before wipes so kill-fight report.rankings populate class/spec
+  // before wipe fights on the same night are written to the append-only store.
+  const executionTargets = [...targets].sort((a, b) => Number(b.isKill) - Number(a.isKill));
+
+  for (let i = 0; i < executionTargets.length; i++) {
+    const target = executionTargets[i];
+    const progress = `[${i + 1}/${executionTargets.length}]`;
     const tag = `${target.raidNight} ${target.bossName} (S${target.splitIndex} ${target.reportCode}#${target.fightId} ${target.isKill ? 'kill' : 'wipe'})`;
 
     const existing = readSnapshots(stateDir, {
@@ -304,6 +339,28 @@ export async function runExtractionFromDiscovery(
       includeRankings,
       includeBracketParses,
     });
+
+    // Harvest & backfill per-night raider class/spec/role so wipes inherit kill rankings.
+    for (const r of extraction.raiders) {
+      recordIdentity(target.raidNight, r);
+    }
+    for (const r of extraction.raiders) {
+      const known = identityByNightRaider.get(`${target.raidNight}|${r.name.trim().toLowerCase()}`);
+      if (!known) continue;
+      if ((!r.className || r.className === 'Unknown') && known.className) {
+        r.className = known.className;
+      }
+      if (!r.specName && known.specName) {
+        r.specName = known.specName;
+      }
+      if (!r.role && known.role) {
+        r.role = known.role;
+      }
+      if (r.characterId === null && known.characterId !== null) {
+        r.characterId = known.characterId;
+      }
+    }
+
     const snaps = buildSnapshotsFromExtraction(extraction);
     const appended = appendSnapshots(stateDir, snaps, { forceNewRevision: force });
 

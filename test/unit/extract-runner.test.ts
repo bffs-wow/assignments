@@ -479,3 +479,31 @@ test('CLI dispatches extract command with night/report/fight/boss/all-pulls/dry-
   assert.equal(calls[0].cache, false);
   assert.equal(calls[0].instance, 'forever');
 });
+
+test('T15: runExtractionFromDiscovery backfills class+spec+role from kill fights onto wipe snapshots in the same raid night', async (t) => {
+  const stateDir = makeTempDir(t, 't15-runner-state-');
+  const cacheDir = makeTempDir(t, 't15-runner-cache-');
+  const { fetchImpl } = makeMockWclFetch();
+  const wcl = new WCLService('id', 'secret', { instance: 'forever', cacheDir, fetch: fetchImpl });
+
+  // Extract BOTH the wipe (#43) and the kill (#44) via --all-pulls
+  const summary = await runExtractionFromDiscovery(wcl, {
+    stateDir,
+    reportCode: 'mjWkZ4rXxyM6FBdK',
+    allPulls: true,
+    log: () => {},
+  });
+
+  assert.equal(summary.extractedFights, 2);
+  const allSnaps = readSnapshots(stateDir, { raidNight: '2026-12-15' });
+  assert.equal(allSnaps.length, 4); // 2 raiders x 2 fights
+
+  const wipeSnaps = allSnaps.filter(s => s.fightId === 43);
+  assert.equal(wipeSnaps.length, 2);
+  const wipeApple = wipeSnaps.find(s => s.raider.name === 'Apple Pi');
+  const wipeMage = wipeSnaps.find(s => s.raider.name === 'Thunder Mage');
+  assert.equal(wipeApple?.raider.specName, 'Protection', 'wipe snapshot inherits Protection from kill rankings');
+  assert.equal(wipeApple?.raider.role, 'tank');
+  assert.equal(wipeMage?.raider.specName, 'Fire', 'wipe snapshot inherits Fire from kill rankings');
+  assert.equal(wipeMage?.raider.role, 'dps');
+});

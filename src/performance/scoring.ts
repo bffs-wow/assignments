@@ -365,10 +365,26 @@ export function scoreSnapshots(
   for (const [raiderKey, raiderSnaps] of byRaider.entries()) {
     const latest = raiderSnaps[raiderSnaps.length - 1];
     const raiderName = latest.raider.name;
-    const className = latest.raider.className;
-    const specName = latest.raider.specName;
+    let className = latest.raider.className;
+    let specName: string | null = latest.raider.specName;
+    let roleHint: 'tank' | 'healer' | 'dps' | null = latest.raider.role ?? null;
 
-    const lookup = lookupSpecStandard(standards, { className, specName });
+    // Prefer the latest snapshot carrying a known className/specName/role so
+    // a trailing wipe (where rankings were skipped) never blanks out a known spec.
+    for (let i = raiderSnaps.length - 1; i >= 0; i--) {
+      const r = raiderSnaps[i].raider;
+      if ((!className || className === 'Unknown') && r.className && r.className !== 'Unknown') {
+        className = r.className;
+      }
+      if (!specName && r.specName) {
+        specName = r.specName;
+      }
+      if (!roleHint && r.role) {
+        roleHint = r.role;
+      }
+    }
+
+    const lookup = lookupSpecStandard(standards, { className, specName, role: roleHint });
     const spec = lookup.found ? lookup.standard : null;
     const fallback = lookup.found ? null : lookup.fallback;
     const role: Role | 'unknown' = spec ? spec.role : (fallback ? fallback.role : 'unknown');
