@@ -17,6 +17,7 @@
   - **Enchants:** Require affordable non-Nexus enchants on core slots (Weapon, Chest, Cloak, Bracers, Gloves, Boots, Neck, Shield/Off-Hand, Hunter Scope), explicitly allowing **Armor Kits** (`Mystic` / `Forceful` / `Wild Leather` / `Rugged`) on Legs/Chest/Gloves/Boots and **exempting Shoulders** (only Argent Dawn Exalted in P1) and **Head/Legs Arcanums** on non-BiS dungeon blues.
   - **Consumables:** **Tier (a) Minimum/Required** = no mandatory Flask on farm (use 1–2 cheap core role Elixirs), cheap weapon oil/stone (`Dense` stone, `Wizard Oil`, `Lesser Mana Oil`), guild-dropped Feast or basic stat food, and `Major Mana` / `Major Healing` / `Protection` potions as encounter-required. **Tier (b) Good** = adds top non-Lotus elixir pair, `Brilliant` oils / `Elemental Sharpening Stone`, top personal food, and burst combat potions. **Tier (c) BiS Luxury** = Flask (Classic or Natural) + full multi-elixir stack + Holy Salts food + `Dark/Demonic Rune` + Blasted Lands/Juju + Sappers.
 - **Machine-readable data file (`src/data/forever-standards.json`):** Intentionally **not locked here** per ticket instructions — this document embeds canonical Wowhead Forever `spell=` and `item=` IDs for every slot and consumable so the schema can be locked cleanly on the T5 tool spec ticket after G3 [#70](https://github.com/bffs-wow/assignments/issues/70).
+- **Adaptable over time (§6 Drift & Refresh Model):** Standards artifacts carry explicit version/provenance/staleness metadata, use a re-runnable discovery & diff workflow with raid-lead approval and retained version history, degrade gracefully on stale data or unknown new items (never falsely penalizing raiders), and separate the **per-spec research catalog** from the **dated guild enforcement policy**.
 
 ---
 
@@ -39,10 +40,7 @@
 5. **Bear Armor Kit bug watch-item:** Method's Feral Tank guide notes a suspected Phase 1 bug where Armor Kits (`Wild Leather Armor Kit` / `Rugged Armor Kit`) receive the Dire Bear Form armor multiplier. If Blizzard hotfixes this, Bear Chest/Gloves/Boots preferences revert to standard `Major Stamina` / `Greater Stats` / `Superior Agility` / `Speed`.
 
 ### Refresh cadence
-Re-verify this baseline and any downstream `src/data/forever-standards.json`:
-- At **Phase 2 raid launch** (new shoulder/head/leg enchants, ZG/BWL/new Forever formulas, new zone flasks).
-- After any **Blizzard economy/profession hotfix** affecting Black/Death Lotus supply, elixir stacking rules, or Bear armor-kit scaling.
-- Whenever **Method/Wowhead WIP disclaimers** clear post-Phase-1 progression (target first refresh: **2027-01**).
+See **§6 Drift, Refresh & Policy-Separation Model** below for the complete versioning schema, re-runnable fetch/diff procedure, refresh triggers (patch notes, phase launches, hotfixes, quarterly schedule, log-driven unknown-item signals), approval workflow, graceful degradation rules, and separation of research tiers from guild policy. (Target first refresh for Phase 1 WIP clearance: **2027-01-16**.)
 
 ---
 
@@ -394,6 +392,155 @@ Recommended structure considerations surfaced by this research:
 2. **Item ID vs Spell ID vs PermanentEnchant ID:** Method/Wowhead links expose `spell=` (craft spell) or `item=` (formula/kit/arcanum), whereas WCL `CombatantInfo.gear[].permanentEnchant` reports the **Enchantment ID** (`SpellItemEnchantment.dbc` ID — different from both spell ID and item ID!). T5 will need a small mapping table validated against a live `forever.warcraftlogs.com` report (per R3 #65).
 3. **Consumable detection by Buff Aura ID (not item ID):** WCL `Buffs` table reports **buff spell/aura IDs** (e.g., Well Fed, Elixir aura, Flask aura, temporary weapon enchant), while `Casts` reports combat potion usage. Group consumables into **category slots** (`flask`, `elixirs`, `food`, `weaponBuff`, `combatPotions`, `utility`) with a `minCount` per tier (e.g., Tier (a) `elixirs.minCount = 1`, `flask.required = false`; Tier (b) `elixirs.minCount = 2`).
 4. **No `gems` key at all** in the Forever schema — omit rather than keeping an empty array so UI/sheet generators never render a blank Gems column.
+5. **Version metadata & policy split:** Include the §6.1 top-level version/provenance metadata block on every standards file, and keep guild enforcement settings in a separate dated policy artifact (§6.6) rather than hard-coding pass/fail thresholds inside the research data.
+
+---
+
+## 6. Drift, Refresh & Policy-Separation Model
+
+WoW Forever is an actively evolving game: patches tune existing items, new phases unlock raids/enchants/slots, theorycraft shifts, and economy hotfixes move items across cost tiers. The standards layer must therefore treat **drift as normal** and stay cheap to re-verify, safe to degrade, and cleanly decoupled from guild policy.
+
+### 6.1 Required Artifact Metadata
+
+Every machine-readable standards artifact (e.g., `src/data/forever-standards.json` and any archived snapshot) **must** carry a top-level metadata block:
+
+```json
+{
+  "schemaVersion": "1.0.0",
+  "standardsVersion": "2026-12-16",
+  "gamePhase": "Phase 1 (Onyxia / Barrow Deeps / Hyjal Summit)",
+  "gamePatch": "1.60.1",
+  "sources": [
+    {
+      "url": "https://www.method.gg/wow-forever/list-of-all-consumables-and-enchants-in-wow-forever",
+      "title": "List of All Consumables and Enchants in WoW Forever",
+      "fetchedAt": "2026-12-16T15:59:00Z",
+      "sourceType": "method-master"
+    },
+    {
+      "url": "https://www.method.gg/wow-forever/all-alchemy-recipes-and-best-alchemy-consumables-in-wow-forever",
+      "title": "All Alchemy Recipes and Best Alchemy Consumables in WoW Forever",
+      "fetchedAt": "2026-12-16T15:59:00Z",
+      "sourceType": "method-master"
+    },
+    {
+      "url": "https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever",
+      "title": "All Enchanting Recipes and Best Enchants in WoW Forever",
+      "fetchedAt": "2026-12-16T15:59:00Z",
+      "sourceType": "method-master"
+    }
+  ],
+  "reviewedBy": "seanmarthur",
+  "refreshAfter": "2027-01-16"
+}
+```
+
+| Field | Format / Semantics |
+|---|---|
+| `schemaVersion` | SemVer (`MAJOR.MINOR.PATCH`) for the JSON shape itself; bumped on breaking parser changes in T5+. |
+| `standardsVersion` | ISO date `YYYY-MM-DD` (or `YYYY-MM-DD.N` for same-day revisions) identifying the research snapshot. Logged on every generated raid-night report for auditability. |
+| `gamePhase` / `gamePatch` | Active WoW Forever content phase and client patch/build (e.g., `Phase 1`, `1.60.1`) at the time of verification. |
+| `sources[]` | Every primary source fetched: `{ url, title, fetchedAt (ISO-8601 UTC), sourceType }` where `sourceType` ∈ `method-master` \| `method-spec` \| `wowhead-guide` \| `mobalytics-spec` \| `wcl-live-probe` \| `blizzard-bluepost`. |
+| `reviewedBy` | Raid lead / officer GitHub handle who approved the diff (e.g., `seanmarthur`), paired with the approving PR in git history. |
+| `refreshAfter` | ISO date (`YYYY-MM-DD`) after which the scan tool flags the standards as stale (§6.5). Default: **+30 days** during active phase launch / WIP-guide periods; **+90 days** (quarterly) during stable farm phases. |
+
+### 6.2 Re-Runnable Sources & Discovery Procedure
+
+A future agent (or officer) can regenerate and diff the standards from scratch without guessing where data came from:
+
+1. **Fetch the 3 Method.gg master databases** (HTTP GET, polite ~200ms spacing):
+   - `https://www.method.gg/wow-forever/list-of-all-consumables-and-enchants-in-wow-forever`
+   - `https://www.method.gg/wow-forever/all-alchemy-recipes-and-best-alchemy-consumables-in-wow-forever`
+   - `https://www.method.gg/wow-forever/all-enchanting-recipes-and-best-enchants-in-wow-forever`
+2. **Fetch all 27 Method.gg per-spec pages** listed in **Appendix A** (`https://www.method.gg/wow-forever/class-guides/<spec-slug>/enchants-and-consumables`), plus probe `discipline-priest` to check whether a dedicated page has been published (was HTTP 404 on 2026-12-16).
+3. **Check Wowhead Forever & cross-check sources:**
+   - Probe the canonical Wowhead Forever URL pattern from **Appendix A** (`https://www.wowhead.com/forever/guide/classes/<class>/<spec>/enchants-consumables-pve-<role>`). If automated HTTP still returns CloudFront 403, rely on Method's embedded `wowhead.com/forever/{spell,item}=<id>` links plus cross-checks against Mobalytics (`mobalytics.gg`), Zockify (`zockify.com`), ForeverChanges (`foreverchanges.pro`), and MetaForge (`metaforge.app`) — or have a human export pages from a browser session.
+4. **Extract structured records from each page:**
+   - Parse `<article>` / `<main>` headings, tables, and list items.
+   - Capture every `wowhead.com/forever/spell=<id>` and `wowhead.com/forever/item=<id>` link alongside slot name, primary/alternative column, and recipe reagents (for cost-tier classification).
+5. **Run verification & hygiene checks before diffing:**
+   - **Slot sanity check:** Verify enchant slot names match true slots (catches guide table-shift bugs like Method's Phase 1 Survival Hunter table).
+   - **Phase-availability gate:** Strip or flag any enchants/consumables from unreleased raids (e.g., ZG `Hoodoo Hex`, Naxx `Power of the Scourge` in Phase 1).
+   - **Mechanic watch-items:** Check whether Blizzard changed enchantable slots (e.g., new Shoulder or Ring enchants), Bear armor-kit scaling, Natural Flask stats, Protection Potion duration, or elixir stacking rules.
+   - **Reagent cost-cliff check:** Re-evaluate Tier (a)/(b)/(c) placement if Nexus Crystal, Black/Death Lotus, Large Brilliant Shard, or Holy Salts recipes/drop rates change.
+   - **Live WCL ID cross-check (once WCL Forever lane is active):** Sample a recent guild report on `forever.warcraftlogs.com` (`CombatantInfo.gear[].permanentEnchant`, `Buffs`, `Casts`) to confirm newly added spell/item IDs map to the exact `SpellItemEnchantment` and buff aura IDs seen in live logs.
+6. **Generate a structured diff** against the currently committed standards artifact (see §6.4).
+
+### 6.3 Refresh Triggers
+
+Run the discovery & refresh workflow whenever any of the following occur:
+
+| Trigger | Examples | Urgency |
+|---|---|---|
+| **Patch notes / major patch** | New client build, class/spec rework, new enchantable gear slot (e.g., Rings/Shoulders), revamped food/elixir stats or durations. | Before next raid reset |
+| **Phase / raid tier launch** | Phase 2+ raid unlock, new zone-specific flasks, new raid-drop enchanting formulas, new faction shoulder/head/leg enchants. | Launch week (update `gamePhase`) |
+| **Targeted hotfix / economy shift** | Lotus vendor/spawn adjustment, Bear armor-kit bugfix, elixir stacking hotfix, Method/Wowhead removing `Work In Progress` banners. | Within 1–2 weeks |
+| **Quarterly scheduled check** | Calendar boundary (`today > refreshAfter`; 30d during WIP launch, 90d on stable farm). | Next maintenance cycle |
+| **Log-driven drift signal** | Post-raid scan reports repeated `FLAGGED_FOR_REVIEW` unknown enchants or consumables across multiple raiders (§6.5). | Before next raid night |
+
+### 6.4 Change Process & Version History
+
+Standards updates never silently auto-merge into enforcement. Every refresh follows a four-step loop:
+
+1. **Regenerate draft (agent):** Run §6.2 to produce an updated draft of the research doc and/or `src/data/forever-standards.json` on a branch (`chore/refresh-forever-standards-<YYYY-MM-DD>`).
+2. **Human-review diff:** Open a PR with a concise, categorized diff table highlighting:
+   - **Added** enchants & consumables (with slot/category, IDs, and proposed tier)
+   - **Removed / deprecated** entries (with reason: nerfed, superseded, or phase-gated)
+   - **Re-tiered** entries (e.g., an item dropping from Luxury → Good as mats get cheaper)
+   - **Mechanic / slot rule changes** (e.g., Shoulders becoming required in Phase 2)
+3. **Raid-lead approval (Sean):** Sean reviews the diff, adjusts any tier placements if needed, and approves the PR.
+4. **Bump `standardsVersion` & retain history:**
+   - Bump `standardsVersion` to the approval date (`YYYY-MM-DD`), set `reviewedBy: "seanmarthur"`, and advance `refreshAfter`.
+   - **Retain prior versions:** Never overwrite history destructively. Archive the superseded file under a dated history path (e.g., `src/data/standards-history/forever-standards-<oldVersion>.json`, exact path locked in T5) in addition to git history, and stamp every generated raid-night scan artifact with `{ standardsVersion, policyVersion }` so historical scores remain explainable when standards evolve.
+
+### 6.5 Graceful Degradation for the Scan Tool
+
+Stale or incomplete standards must **never** break raid-night reporting or unfairly ding raiders who adopt a brand-new patch enchant or consumable before the repo is refreshed:
+
+| Condition | Scan Tool Behavior | Scoring Impact |
+|---|---|---|
+| **Stale standards** (`today > refreshAfter`) | Continue scoring normally; emit a prominent warning in CLI output and the generated sheet header: **`standards stale (v<standardsVersion>, refreshAfter <date>): re-verify`**. | None (warning only; alerts officers before enforcing). |
+| **Unknown permanent enchant on a gear slot** (`permanentEnchant > 0`, ID not in standards) | Mark slot **`FLAGGED_FOR_REVIEW`** with the raw enchant ID and item name so officers/agents can catalog it in the next refresh. **Never mark as `MISSING`.** | **0 penalty** (treated as enchanted; does not count as a violation). |
+| **Truly unenchanted slot** (`permanentEnchant == 0` on a required, non-exempt slot) | Mark slot **`MISSING`**. | Counts as a fixable improvement point per active policy. |
+| **Unknown consumable / buff in log** (buff/cast present in WCL `Buffs`/`Casts`, absent from standards table) | Treat as **"known all right"** (`UNKNOWN_OK` / `FLAGGED_FOR_REVIEW` for catalog addition). Log it in the report's *New/Unrecognized Items* appendix for refresh review. **Never mark as a violation.** | **0 penalty**; if recognizable as an active Well Fed / Flask / Elixir / Weapon Buff aura, credit the category conservatively rather than falsely failing the raider. |
+| **Unknown spec / new role variant** | Fall back to class/role baseline and emit `FLAGGED_FOR_REVIEW` on the raider row. | No false-positive gear/consumable violations. |
+
+### 6.6 Separating Research Tiers from Guild Policy
+
+Keep **what exists in the game** separate from **what the guild enforces this week**:
+
+- **Research Catalog (`forever-standards.json`, versioned by `standardsVersion`):**
+  - Per-class/spec inventory of enchants and consumables categorized objectively into `(a) minimum`, `(b) good`, and `(c) luxury` based on stats and reagent cost cliffs.
+  - Updated when the **game or theorycraft** changes (§6.3).
+- **Guild Policy (`guild-standards-policy.json` or Sheet config tab, versioned independently by `policyVersion` + `effectiveFrom`):**
+  - Declares what qualifies as passing for a given raid context — without duplicating item lists. Example shape (DRAFT for G3 [#70](https://github.com/bffs-wow/assignments/issues/70) / T5):
+    ```json
+    {
+      "policyVersion": "2026-12-16",
+      "effectiveFrom": "2026-12-18",
+      "approvedBy": "seanmarthur",
+      "contexts": {
+        "farm": {
+          "enchantTier": "minimum",
+          "consumableTier": "minimum",
+          "exemptSlots": ["shoulders"],
+          "exemptHeadArcanumBelowIlvl": 60,
+          "flaskRequired": false,
+          "minElixirs": 1,
+          "feastSatisfiesFood": true
+        },
+        "progression": {
+          "enchantTier": "good",
+          "consumableTier": "good",
+          "exemptSlots": ["shoulders"],
+          "flaskRequiredRoles": ["tank"],
+          "minElixirs": 2,
+          "feastSatisfiesFood": true
+        }
+      }
+    }
+    ```
+- **Payoff:** Changing guild expectations (e.g., relaxing Onyxia from `progression` to `farm`, or raising Hyjal Summit to require `good` consumables) is a 2-line policy edit with its own `effectiveFrom` date — it **never requires rewriting or re-verifying the 28-spec research file**, and a patch refresh of the research file **never silently changes guild enforcement policy**.
 
 ---
 
