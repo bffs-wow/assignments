@@ -27,8 +27,10 @@ export interface Handlers {
   refine: (opts: CliOptions) => void | Promise<void>;
   explore: (opts: CliOptions) => void | Promise<void>;
   discover: (opts: CliOptions) => void | Promise<void>;
+  extract: (opts: CliOptions) => void | Promise<void>;
   raidersList: (opts: CliOptions) => void | Promise<void>;
   raidersAdd: (opts: CliOptions) => void | Promise<void>;
+  improve: (opts: CliOptions) => void | Promise<void>;
 }
 
 // Strict integer coercion: rejects "1.5" and "abc" outright instead of letting
@@ -154,6 +156,21 @@ export function createProgram(handlers: Handlers): Command {
     .addOption(stateOption())
     .action((opts) => handlers.discover(opts));
 
+  program
+    .command('extract')
+    .description('Extract per-fight raider facts from discovery.json (or --report) into append-only snapshots')
+    .option('-n, --night <YYYY-MM-DD>', 'Restrict extraction to a single raid night')
+    .option('-r, --report <code>', 'Filter to (or target) a specific WCL report code')
+    .option('-f, --fight <id>', 'Restrict extraction to a single fight ID', parseFightId)
+    .option('-b, --boss <name|id>', 'Filter by boss name substring or numeric encounter ID')
+    .option('--all-pulls', 'Extract every pull per split (default: kill fights, or last pull on wipe-only bosses)')
+    .option('--dry-run', 'List planned extraction targets without calling WCL extract or writing snapshots')
+    .option('--force', 'Re-extract fights even when snapshots already exist (appends new revision)')
+    .option('--no-cache', 'Bypass WCL disk cache and fetch fresh responses')
+    .addOption(instanceOption())
+    .addOption(stateOption())
+    .action((opts) => handlers.extract(opts));
+
   const raiders = program
     .command('raiders')
     .description('Manage known raiders in raiders.json used for WCL report discovery');
@@ -173,6 +190,19 @@ export function createProgram(handlers: Handlers): Command {
     .option('--spec <spec>', 'Character spec (optional)')
     .addOption(stateOption())
     .action((opts) => handlers.raidersAdd(opts));
+
+  program
+    .command('improve')
+    .description('Score snapshots against Forever standards/policy and publish Roster + Fix list to Google Sheets (or --dry-run JSON/CSV)')
+    .option('-r, --report <code|night>', 'Filter snapshots by WCL report code or raid night (YYYY-MM-DD)')
+    .option('-n, --night <YYYY-MM-DD>', 'Explicit raid night filter (YYYY-MM-DD)')
+    .option('-c, --context <name>', 'Policy context (baseline | progression)', 'baseline')
+    .option('--dry-run', 'Skip Google Sheets write and output local JSON/CSV preview')
+    .addOption(new Option('--format <fmt>', 'Preview format for --dry-run (json | csv | both)').choices(['json', 'csv', 'both']).default('both'))
+    .option('--roster-tab <name>', 'Target Google Sheet tab for the officer roster roll-up', 'Roster')
+    .option('--fix-list-tab <name>', 'Target Google Sheet tab for the per-raider fix list', 'Fix list')
+    .addOption(stateOption())
+    .action((opts) => handlers.improve(opts));
 
   return program;
 }

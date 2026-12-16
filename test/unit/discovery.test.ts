@@ -521,8 +521,10 @@ test('CLI dispatches discover, raiders list, and raiders add with validated opti
     refine: () => {},
     explore: () => {},
     discover: (opts) => { calls.push(['discover', opts]); },
+    extract: () => {},
     raidersList: (opts) => { calls.push(['raidersList', opts]); },
     raidersAdd: (opts) => { calls.push(['raidersAdd', opts]); },
+    improve: () => {},
   };
   const makeProg = () => {
     const p = createProgram(handlers);

@@ -36,8 +36,10 @@ function makeHandlers(): { handlers: Handlers; calls: any[] } {
     refine: (opts) => { calls.push(['refine', opts]); },
     explore: (opts) => { calls.push(['explore', opts]); },
     discover: (opts) => { calls.push(['discover', opts]); },
+    extract: (opts) => { calls.push(['extract', opts]); },
     raidersList: (opts) => { calls.push(['raidersList', opts]); },
     raidersAdd: (opts) => { calls.push(['raidersAdd', opts]); },
+    improve: (opts) => { calls.push(['improve', opts]); },
   };
   return { handlers, calls };
 }
