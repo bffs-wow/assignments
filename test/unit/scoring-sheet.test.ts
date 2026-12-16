@@ -570,6 +570,7 @@ test('writeDryRunArtifacts + improve CLI: produces deterministic JSON/CSV previe
     refine: () => {},
     explore: () => {},
     discover: () => {},
+    extract: () => {},
     raidersList: () => {},
     raidersAdd: () => {},
     improve: (opts) => { calls.push(opts); },

@@ -23,6 +23,7 @@ import { AssignmentGenerator } from './agents/assignment-generator.ts';
 import { AssignmentRefiner } from './agents/assignment-refiner.ts';
 import { WCLExplorer } from './agents/wcl-explorer.ts';
 import { discoverReports } from './performance/discovery.ts';
+import { runExtractionFromDiscovery } from './performance/extract-runner.ts';
 import { addRaider, listRaiders } from './performance/raiders.ts';
 import { readLatestSnapshots } from './performance/snapshot-store.ts';
 import { scoreSnapshots } from './performance/scoring.ts';
@@ -331,6 +332,23 @@ const handlers: Handlers = {
         console.log(`  WCL quota: app ${rl.pointsSpent}/${rl.limit}${db}`);
       }
     } catch (e) { console.error('discover failed:', errMsg(e)); process.exitCode = 1; }
+  },
+  extract: async (opts: CliOptions) => {
+    try {
+      const dir = resolveState(opts.state);
+      const wcl = wclService(opts.instance);
+      await runExtractionFromDiscovery(wcl, {
+        stateDir: dir,
+        night: opts.night,
+        reportCode: opts.report,
+        fightId: opts.fight,
+        boss: opts.boss,
+        allPulls: Boolean(opts.allPulls),
+        dryRun: Boolean(opts.dryRun),
+        force: Boolean(opts.force),
+        useCache: opts.cache !== false,
+      });
+    } catch (e) { console.error('extract failed:', errMsg(e)); process.exitCode = 1; }
   },
   raidersList: async (opts: CliOptions) => {
     try {
