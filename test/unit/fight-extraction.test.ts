@@ -16,12 +16,16 @@ import WCLService, { WCLServiceError } from '../../src/services/wcl.ts';
 import {
   WELL_FED_XP_BOOST_SPELL_ID,
   buildBatchEnchantQuery,
+  buildBatchEncounterBracketQuery,
   classifyConsumableCast,
   classifyPrePullAuras,
   deriveRaidNight,
   extractFight,
+  matchFightBracketRank,
   parseGearSlots,
 } from '../../src/performance/extract.ts';
+import { buildSnapshotsFromExtraction } from '../../src/performance/snapshot-store.ts';
+import { scoreSnapshots } from '../../src/performance/scoring.ts';
 
 function makeTempCache(t: TestContext): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wcl-extract-unit-'));
@@ -725,4 +729,341 @@ test('extractFight: cost ledger reports exact per-query deltas on warm WCLServic
   assert.equal(res2.costLedger.entries[0].appPointsDelta, 2);
   assert.equal(calls.filter(c => (c.query ?? '').includes('BatchEnchants')).length, 0);
   assert.equal(calls.filter(c => (c.query ?? '').includes('ExtractReportRankings')).length, 0);
+});
+
+test('T14: extractFight populates bracketPercent via batched encounterRankings(byBracket:true), caches on disk, and drives SOFT performance points in scoreSnapshots', async (t) => {
+  const cacheDir = makeTempCache(t);
+  const calls: RecordedCall[] = [];
+  let appPoints = 100.0;
+  let dbPoints = 10;
+
+  const reportStartTime = Date.parse('2026-12-16T01:30:00Z');
+  const fightStart = 100_000;
+  const fightEnd = 322_000;
+  const fightStartEpoch = reportStartTime + fightStart;
+
+  const rl = (appDelta: number, dbDelta = 0) => {
+    appPoints = Math.round((appPoints + appDelta) * 100) / 100;
+    dbPoints += dbDelta;
+    return {
+      pointsSpentThisHour: appPoints,
+      limitPerHour: 1000,
+      pointsResetIn: 2400,
+      databasePointsSpentThisHour: dbPoints,
+      databaseLimitPerHour: 250,
+    };
+  };
+
+  // Live Forever shape: report.rankings omits bracketPercent (carries rankPercent + bracketData only).
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.endsWith('/oauth/token')) {
+      calls.push({ url });
+      return jsonResponse({ access_token: 'mock-tok', token_type: 'Bearer', expires_in: 3600 });
+    }
+    const body = JSON.parse(String(init?.body ?? '{}'));
+    const query = String(body.query ?? '');
+    const variables = (body.variables ?? {}) as Record<string, any>;
+    calls.push({ url, query, variables });
+
+    if (query.includes('ExtractReportProbe')) {
+      return jsonResponse({
+        data: {
+          reportData: {
+            report: {
+              code: variables.code,
+              title: 'ony + summit',
+              startTime: reportStartTime,
+              endTime: reportStartTime + 3_600_000,
+              zone: { id: 3001, name: "Onyxia's Lair" },
+              rankedCharacters: [
+                { id: 114351226, name: 'Apple Pi' },
+                { id: 113627379, name: 'Thunder Mage' },
+                { id: 113750878, name: 'Vahn Swiftdr' },
+                { id: 114000099, name: 'Unranked Alt' },
+              ],
+              fights: [{
+                id: 44,
+                name: 'Kathris the Haunted',
+                startTime: fightStart,
+                endTime: fightEnd,
+                encounterID: 3346,
+                kill: true,
+                difficulty: 3,
+                size: 20,
+                bossPercentage: 0,
+                fightPercentage: 0,
+                lastPhase: 1,
+              }],
+              masterData: {
+                actors: [
+                  { id: 18, name: 'Apple Pi', type: 'Player', subType: 'Paladin', petOwner: null },
+                  { id: 21, name: 'Thunder Mage', type: 'Player', subType: 'Mage', petOwner: null },
+                  { id: 22, name: 'Vahn Swiftdr', type: 'Player', subType: 'Druid', petOwner: null },
+                  { id: 23, name: 'Unranked Alt', type: 'Player', subType: 'Warrior', petOwner: null },
+                ],
+                abilities: [],
+              },
+            },
+          },
+          rateLimitData: rl(2, 0),
+        },
+      });
+    }
+
+    if (query.includes('ExtractEvents')) {
+      if (variables.dataType === 'CombatantInfo') {
+        const enchantedGear = makeRawGear({
+          4: { id: 13944, itemLevel: 62, permanentEnchant: 1891 },
+          15: { id: 12969, itemLevel: 63, permanentEnchant: 1900, temporaryEnchant: 26 },
+        });
+        return jsonResponse({
+          data: {
+            reportData: {
+              report: {
+                events: {
+                  data: [
+                    { type: 'combatantinfo', sourceID: 18, gear: enchantedGear, auras: [{ ability: 17626, name: 'Flask of the Titans' }, { ability: 1249523, name: 'Well Fed' }] },
+                    { type: 'combatantinfo', sourceID: 21, gear: enchantedGear, auras: [{ ability: 17628, name: 'Supreme Power' }, { ability: 1249523, name: 'Well Fed' }] },
+                    { type: 'combatantinfo', sourceID: 22, gear: enchantedGear, auras: [{ ability: 17627, name: 'Distilled Wisdom' }, { ability: 1249523, name: 'Well Fed' }] },
+                    { type: 'combatantinfo', sourceID: 23, gear: enchantedGear, auras: [{ ability: 1249523, name: 'Well Fed' }] },
+                  ],
+                  nextPageTimestamp: null,
+                },
+              },
+            },
+            rateLimitData: rl(1, 0),
+          },
+        });
+      }
+      return jsonResponse({
+        data: { reportData: { report: { events: { data: [], nextPageTimestamp: null } } }, rateLimitData: rl(1, 0) },
+      });
+    }
+
+    if (query.includes('ExtractTable')) {
+      return jsonResponse({
+        data: { reportData: { report: { table: { data: { auras: [] } } } }, rateLimitData: rl(1, 0) },
+      });
+    }
+
+    if (query.includes('BatchEnchants')) {
+      return jsonResponse({
+        data: {
+          gameData: {
+            e_26: { id: 26, name: 'Frost Oil' },
+            e_1891: { id: 1891, name: 'All Stats +4' },
+            e_1900: { id: 1900, name: 'Crusader' },
+          },
+          rateLimitData: rl(1, 0),
+        },
+      });
+    }
+
+    if (query.includes('ExtractReportRankings')) {
+      // Exact live WCL Forever shape: NO bracketPercent field!
+      return jsonResponse({
+        data: {
+          reportData: {
+            report: {
+              rankings: {
+                data: [{
+                  fightID: 44,
+                  roles: {
+                    tanks: {
+                      characters: [{ id: 114351226, name: 'Apple Pi', class: 'Paladin', spec: 'Protection', amount: 256.01, bracketData: 59, bracket: 0, rankPercent: 42 }],
+                    },
+                    healers: {
+                      characters: [{ id: 113750878, name: 'Vahn Swiftdr', class: 'Druid', spec: 'Restoration', amount: 8.97, bracketData: 62, bracket: 0, rankPercent: 26 }],
+                    },
+                    dps: {
+                      characters: [{ id: 113627379, name: 'Thunder Mage', class: 'Mage', spec: 'Arcane', amount: 570.58, bracketData: 62, bracket: 0, rankPercent: 61 }],
+                    },
+                  },
+                }],
+              },
+            },
+          },
+          rateLimitData: rl(1, 0),
+        },
+      });
+    }
+
+    if (query.includes('BatchEncounterBracketRankings')) {
+      if (query.includes('metric: hps')) {
+        return jsonResponse({
+          data: {
+            characterData: {
+              c_113750878: {
+                id: 113750878,
+                name: 'Vahn Swiftdr',
+                encounterRankings: {
+                  metric: 'hps',
+                  ranks: [{
+                    rankPercent: 74.52,
+                    amount: 412.8,
+                    spec: 'Restoration',
+                    report: { code: 'mjWkZ4rXxyM6FBdK', fightID: 44 },
+                    startTime: fightStartEpoch,
+                  }],
+                },
+              },
+            },
+            rateLimitData: rl(3, 3),
+          },
+        });
+      }
+      return jsonResponse({
+        data: {
+          characterData: {
+            c_114351226: {
+              id: 114351226,
+              name: 'Apple Pi',
+              encounterRankings: {
+                metric: 'dps',
+                ranks: [{
+                  rankPercent: 42.59035168519984,
+                  amount: 256.01,
+                  spec: 'Protection',
+                  report: { code: 'mjWkZ4rXxyM6FBdK', fightID: 44 },
+                  startTime: fightStartEpoch,
+                }],
+              },
+            },
+            c_113627379: {
+              id: 113627379,
+              name: 'Thunder Mage',
+              encounterRankings: {
+                metric: 'dps',
+                // Indexed under mirror report code with same startTime (+4s)
+                ranks: [{
+                  rankPercent: 31.755,
+                  amount: 570.58,
+                  spec: 'Arcane',
+                  report: { code: 'Bg6ymtYJKHRQaTrw', fightID: 41 },
+                  startTime: fightStartEpoch + 4_000,
+                }],
+              },
+            },
+            c_114000099: {
+              id: 114000099,
+              name: 'Unranked Alt',
+              encounterRankings: { metric: 'dps', ranks: [] },
+            },
+          },
+          rateLimitData: rl(5.01, 5),
+        },
+      });
+    }
+
+    throw new Error(`Unexpected query: ${query}`);
+  };
+
+  const wcl = new WCLService('id', 'secret', { instance: 'forever', cacheDir, fetch: fetchImpl });
+  const extraction = await extractFight(wcl, 'mjWkZ4rXxyM6FBdK', 44, {
+    includeFriendlyDebuffEvents: false,
+  });
+
+  // Verify batched queries fired: 1 DPS batch (3 non-healers) + 1 HPS batch (1 healer)
+  const bracketCalls = calls.filter(c => (c.query ?? '').includes('BatchEncounterBracketRankings'));
+  assert.equal(bracketCalls.length, 2);
+  assert.match(extraction.rankingsNote, /byBracket matched 3\/4/);
+  assert.equal(extraction.costLedger.totalDbPointsDelta, 8); // 5 (dps batch) + 3 (hps batch)
+
+  const apple = extraction.raiders.find(r => r.name === 'Apple Pi')!;
+  const thunder = extraction.raiders.find(r => r.name === 'Thunder Mage')!;
+  const vahn = extraction.raiders.find(r => r.name === 'Vahn Swiftdr')!;
+  const alt = extraction.raiders.find(r => r.name === 'Unranked Alt')!;
+
+  assert.equal(apple.parse.dps?.bracketPercent, 42.6);
+  assert.equal(thunder.parse.dps?.bracketPercent, 31.8); // matched via mirror timestamp
+  assert.equal(vahn.parse.hps?.bracketPercent, 74.5); // healer uses HPS bracket parse!
+  assert.equal(vahn.parse.hps?.amount, 412.8);
+  assert.equal(alt.parse.dps, null); // fallback null when WCL returns no ranks
+
+  // Snapshots -> scoring: verify metrics.bracketPercent populates and drives SOFT performance points
+  const snapshots = buildSnapshotsFromExtraction(extraction);
+  const appleSnap = snapshots.find(s => s.raider.name === 'Apple Pi')!;
+  const thunderSnap = snapshots.find(s => s.raider.name === 'Thunder Mage')!;
+  const vahnSnap = snapshots.find(s => s.raider.name === 'Vahn Swiftdr')!;
+  const altSnap = snapshots.find(s => s.raider.name === 'Unranked Alt')!;
+
+  assert.equal(appleSnap.metrics.bracketPercent, 42.6);
+  assert.equal(thunderSnap.metrics.bracketPercent, 31.8);
+  assert.equal(vahnSnap.metrics.bracketPercent, 74.5);
+  assert.equal(vahnSnap.metrics.hps, 412.8);
+  assert.equal(altSnap.metrics.bracketPercent, null);
+
+  const report = scoreSnapshots(snapshots);
+  const appleCard = report.raiders.find(r => r.raiderName === 'Apple Pi')!;
+  const thunderCard = report.raiders.find(r => r.raiderName === 'Thunder Mage')!;
+  const vahnCard = report.raiders.find(r => r.raiderName === 'Vahn Swiftdr')!;
+  const altCard = report.raiders.find(r => r.raiderName === 'Unranked Alt')!;
+
+  // Below 50% target -> SOFT Performance point emitted
+  assert.equal(appleCard.ilvlAvgParse, 42.6);
+  assert.ok(appleCard.softPoints.some(p => p.flagId === 'BELOW_ILVL_PARSE_TARGET' && p.category === 'Performance' && p.severity === 'SOFT'));
+  assert.equal(thunderCard.ilvlAvgParse, 31.8);
+  assert.ok(thunderCard.softPoints.some(p => p.flagId === 'BELOW_ILVL_PARSE_TARGET'));
+
+  // Healer at 74.5% (>= 50%) -> NO BELOW_ILVL_PARSE_TARGET
+  assert.equal(vahnCard.ilvlAvgParse, 74.5);
+  assert.ok(!vahnCard.softPoints.some(p => p.flagId === 'BELOW_ILVL_PARSE_TARGET'));
+
+  // Unranked alt -> null parse, NO false BELOW_ILVL_PARSE_TARGET
+  assert.equal(altCard.ilvlAvgParse, null);
+  assert.ok(!altCard.softPoints.some(p => p.flagId === 'BELOW_ILVL_PARSE_TARGET'));
+
+  // Re-extraction hits 100% disk cache: 0 new fetch calls, 0 DB pts spent!
+  const beforeCached = calls.length;
+  const cachedRes = await extractFight(wcl, 'mjWkZ4rXxyM6FBdK', 44, {
+    includeFriendlyDebuffEvents: false,
+  });
+  assert.equal(calls.length, beforeCached);
+  assert.equal(cachedRes.costLedger.liveQueries, 0);
+  assert.equal(cachedRes.costLedger.totalDbPointsDelta, 0);
+});
+
+test('T14: matchFightBracketRank and buildBatchEncounterBracketQuery handle exact match, mirror fallback, stale kills, and graceful errors', async (t) => {
+  // Deterministic sorted query
+  const q1 = buildBatchEncounterBracketQuery([114351226, 113627379, 114351226], 3346, 'dps');
+  const q2 = buildBatchEncounterBracketQuery([113627379, 114351226], 3346, 'dps');
+  assert.equal(q1, q2);
+  assert.ok(q1.indexOf('c_113627379:') < q1.indexOf('c_114351226:'));
+  assert.match(q1, /encounterRankings\(encounterID: 3346, byBracket: true, metric: dps\)/);
+
+  const fightEpoch = 1_797_391_811_108;
+  // Exact match preferred over closer-or-other mirror
+  const exact = matchFightBracketRank(
+    {
+      ranks: [
+        { rankPercent: 80.1, spec: 'Protection', report: { code: 'OTHER', fightID: 12 }, startTime: fightEpoch + 1_000 },
+        { rankPercent: 42.59, spec: 'Protection', amount: 256.01, report: { code: 'mjWkZ4rXxyM6FBdK', fightID: 44 }, startTime: fightEpoch },
+      ],
+    },
+    { reportCode: 'mjWkZ4rXxyM6FBdK', fightId: 44, fightStartEpochMs: fightEpoch },
+  );
+  assert.deepEqual(exact, { bracketPercent: 42.6, specName: 'Protection', amount: 256, matchedBy: 'exact-fight' });
+
+  // Different week (> 60s away) returns null — never attaches stale parse
+  const stale = matchFightBracketRank(
+    {
+      ranks: [
+        { rankPercent: 95.0, spec: 'Protection', report: { code: 'LASTWEEK', fightID: 10 }, startTime: fightEpoch - 7 * 86_400_000 },
+      ],
+    },
+    { reportCode: 'mjWkZ4rXxyM6FBdK', fightId: 44, fightStartEpochMs: fightEpoch },
+  );
+  assert.equal(stale, null);
+
+  // includeBracketParses: false skips bracket query even when report.rankings lacks bracketPercent
+  const cacheDir = makeTempCache(t);
+  const { fetchImpl, calls } = makeExtractionMockFetch({ kill: true, paginateCasts: false });
+  const wcl = new WCLService('id', 'secret', { instance: 'forever', cacheDir, fetch: fetchImpl });
+  const skipped = await extractFight(wcl, 'NOBRACKET1', 44, {
+    includeBracketParses: false,
+    includeFriendlyDebuffEvents: false,
+  });
+  assert.equal(calls.filter(c => (c.query ?? '').includes('BatchEncounterBracketRankings')).length, 0);
+  assert.match(skipped.rankingsNote, /byBracket skipped/);
 });

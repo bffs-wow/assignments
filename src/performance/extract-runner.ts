@@ -68,6 +68,8 @@ export interface RunExtractionOptions extends PlanExtractionOptions {
   useCache?: boolean;
   /** Include per-fight report.rankings for kills (default true). */
   includeRankings?: boolean;
+  /** Populate ilvl-bracket parses via batched character.encounterRankings(byBracket:true) on kills (default true). */
+  includeBracketParses?: boolean;
   /** Optional logger (defaults to console.log). */
   log?: (msg: string) => void;
 }
@@ -197,6 +199,7 @@ export async function runExtractionFromDiscovery(
     force = false,
     useCache = true,
     includeRankings = true,
+    includeBracketParses = true,
     log = (msg) => console.log(msg),
   } = options;
 
@@ -299,6 +302,7 @@ export async function runExtractionFromDiscovery(
       raidNight: target.raidNight,
       useCache,
       includeRankings,
+      includeBracketParses,
     });
     const snaps = buildSnapshotsFromExtraction(extraction);
     const appended = appendSnapshots(stateDir, snaps, { forceNewRevision: force });
