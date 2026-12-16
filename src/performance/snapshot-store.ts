@@ -197,6 +197,7 @@ export function buildSnapshotsFromExtraction(
         name: raider.name,
         className: raider.className,
         specName: raider.specName,
+        ...(raider.role ? { role: raider.role } : {}),
         characterId: raider.characterId,
       },
       standardsVersion,

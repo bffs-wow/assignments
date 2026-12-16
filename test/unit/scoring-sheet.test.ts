@@ -601,3 +601,65 @@ test('writeDryRunArtifacts + improve CLI: produces deterministic JSON/CSV previe
   assert.equal(writtenReport.raiders.length, 2);
   assert.equal(writtenReport.raiders[0].raiderName, 'Apple Pi');
 });
+
+test('T15: scoreSnapshots retains known class+spec from earlier kills when a trailing wipe has specName=null, and uses role for Feral Tank vs DPS', () => {
+  // Raider 1: Balance Druid kills boss #21 with spec='Balance', then wipes on boss #48 with specName=null
+  const boomieKill = makeSnapshot({
+    name: 'Moonkin Star',
+    className: 'Druid',
+    specName: 'Balance',
+    fightId: 21,
+    encounterName: 'Kathris the Haunted',
+    hasFlask: false,
+    bracketPercent: 72,
+  });
+  const boomieWipe = makeSnapshot({
+    name: 'Moonkin Star',
+    className: 'Druid',
+    specName: null, // wipe skipped report.rankings
+    fightId: 48,
+    encounterName: 'Elder Minderel',
+    hasFlask: false,
+    bracketPercent: null,
+  });
+
+  // Raider 2: Feral Tank Druid (spec='Feral', role='tank') without flask -> must resolve druid:feral-tank and flag TANK_MISSING_FLASK
+  const bearTank = makeSnapshot({
+    name: 'Bearclaw',
+    className: 'Druid',
+    specName: 'Feral',
+    fightId: 21,
+    hasFlask: false,
+    bracketPercent: 68,
+  });
+  bearTank.raider.role = 'tank';
+
+  // Raider 3: Feral DPS Druid (spec='Feral', role='dps') without flask -> must resolve druid:feral-dps (flask optional, 0 HARD flags)
+  const catDps = makeSnapshot({
+    name: 'Catscratch',
+    className: 'Druid',
+    specName: 'Feral',
+    fightId: 21,
+    hasFlask: false,
+    bracketPercent: 68,
+  });
+  catDps.raider.role = 'dps';
+
+  const report = scoreSnapshots([boomieKill, boomieWipe, bearTank, catDps]);
+  const boomie = report.raiders.find(r => r.raiderName === 'Moonkin Star');
+  const bear = report.raiders.find(r => r.raiderName === 'Bearclaw');
+  const cat = report.raiders.find(r => r.raiderName === 'Catscratch');
+
+  assert.equal(boomie?.specName, 'Balance');
+  assert.equal(boomie?.classSpec, 'Druid / Balance');
+  assert.equal(boomie?.flaggedForReview, false);
+  assert.equal(boomie?.reviewPoints.length, 0);
+
+  assert.equal(bear?.role, 'tank');
+  assert.equal(bear?.flaggedForReview, false);
+  assert.ok(bear?.hardFlags.some(f => f.flagId === 'TANK_MISSING_FLASK'), 'Feral tank must enforce tank flask');
+
+  assert.equal(cat?.role, 'dps');
+  assert.equal(cat?.flaggedForReview, false);
+  assert.equal(cat?.hardFlags.length, 0, 'Feral DPS has optional flask');
+});

@@ -15,14 +15,19 @@ import path from 'node:path';
 import WCLService, { WCLServiceError } from '../../src/services/wcl.ts';
 import {
   WELL_FED_XP_BOOST_SPELL_ID,
+  WCL_CLASS_ID_TO_NAME,
   buildBatchEnchantQuery,
   buildBatchEncounterBracketQuery,
   classifyConsumableCast,
   classifyPrePullAuras,
   deriveRaidNight,
   extractFight,
+  lookupRankingEntry,
   matchFightBracketRank,
   parseGearSlots,
+  parseReportRankings,
+  resolveCombatantSpecName,
+  resolveWclClassName,
 } from '../../src/performance/extract.ts';
 import { buildSnapshotsFromExtraction } from '../../src/performance/snapshot-store.ts';
 import { scoreSnapshots } from '../../src/performance/scoring.ts';
@@ -1066,4 +1071,158 @@ test('T14: matchFightBracketRank and buildBatchEncounterBracketQuery handle exac
   });
   assert.equal(calls.filter(c => (c.query ?? '').includes('BatchEncounterBracketRankings')).length, 0);
   assert.match(skipped.rankingsNote, /byBracket skipped/);
+});
+
+test('T15: parseReportRankings captures class+spec+role across all buckets, resolves WCL classIDs, and handles realm suffixes', () => {
+  const rankings = parseReportRankings({
+    data: [{
+      fightID: 44,
+      roles: {
+        tanks: {
+          characters: [
+            { id: 114351226, name: 'Apple Pi', class: 'Paladin', spec: 'Protection', amount: 245.6, rankPercent: 84, bracketPercent: 88 },
+            { id: 114000010, name: 'Bear Tank', class: 'Druid', spec: 'Feral', amount: 210.0, rankPercent: 70, bracketPercent: 75 },
+          ],
+        },
+        healers: {
+          characters: [
+            { id: 114000009, name: 'Albinoelf Achromas-Normal', classID: 7, spec: 'Holy', amount: 412.8, rankPercent: 89, bracketPercent: 92 },
+          ],
+        },
+        dps: {
+          characters: [
+            { id: 114000045, name: 'Myso Happy', class: 'Druid', spec: 'Balance', amount: 618.4, rankPercent: 62, bracketPercent: 71 },
+            // Duplicate appearance in dps should NOT downgrade Bear Tank from tank role or erase class/spec
+            { id: 114000010, name: 'Bear Tank', amount: 210.0, rankPercent: 70, bracketPercent: 75 },
+          ],
+        },
+      },
+    }],
+  }, 'dps');
+
+  const myso = lookupRankingEntry(rankings, 'Myso Happy');
+  assert.equal(myso?.className, 'Druid');
+  assert.equal(myso?.specName, 'Balance');
+  assert.equal(myso?.role, 'dps');
+
+  const apple = lookupRankingEntry(rankings, 'Apple Pi');
+  assert.equal(apple?.className, 'Paladin');
+  assert.equal(apple?.specName, 'Protection');
+  assert.equal(apple?.role, 'tank');
+
+  const bear = lookupRankingEntry(rankings, 'Bear Tank');
+  assert.equal(bear?.className, 'Druid');
+  assert.equal(bear?.specName, 'Feral');
+  assert.equal(bear?.role, 'tank', 'tank role must not be downgraded by duplicate dps entry');
+
+  // Realm suffix matching + numeric classID resolution
+  const healer = lookupRankingEntry(rankings, 'Albinoelf Achromas');
+  assert.equal(healer?.className, 'Priest');
+  assert.equal(healer?.specName, 'Holy');
+  assert.equal(healer?.role, 'healer');
+
+  // Complete Forever classID mapping verification
+  assert.equal(WCL_CLASS_ID_TO_NAME[2], 'Druid');
+  assert.equal(WCL_CLASS_ID_TO_NAME[4], 'Mage');
+  assert.equal(WCL_CLASS_ID_TO_NAME[6], 'Paladin');
+  assert.equal(WCL_CLASS_ID_TO_NAME[11], 'Warrior');
+  assert.equal(resolveWclClassName('6'), 'Paladin');
+  assert.equal(resolveWclClassName('Unknown'), null);
+
+  // CombatantInfo Classic 3-tree talent fallback (and ignores retail node IDs > 71)
+  assert.equal(resolveCombatantSpecName({ talents: [{ id: 31 }, { id: 0 }, { id: 20 }] }, 'Druid'), 'Balance');
+  assert.equal(resolveCombatantSpecName({ talents: [{ id: 12000 }, { id: 12001 }, { id: 12002 }] }, 'Druid'), null);
+});
+
+test('T15: extractFight populates class+spec+role from rankings even when actor subType is Unknown/numeric, eliminating REVIEW in scoring', async (t) => {
+  const cacheDir = makeTempCache(t);
+  const { fetchImpl: baseFetch } = makeExtractionMockFetch({ kill: true, paginateCasts: false });
+
+  // Wrap mock fetch to simulate partial/missing actor.subType and realistic rankings with class+spec for all raiders
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (!url.endsWith('/oauth/token')) {
+      const body = JSON.parse(String(init?.body ?? '{}'));
+      const query = String(body.query ?? '');
+      if (query.includes('ExtractReportProbe')) {
+        const res = await baseFetch(input, init);
+        const json = await res.json();
+        // Simulate missing / numeric classID subType in masterData.actors
+        json.data.reportData.report.masterData.actors = [
+          { id: 1, name: 'Kathris the Haunted', type: 'NPC', subType: 'Boss', petOwner: null },
+          { id: 45, name: 'Myso Happy', type: 'Player', subType: 'Unknown', petOwner: null },
+          { id: 18, name: 'Apple Pi', type: 'Player', subType: '6', petOwner: null },
+          { id: 9, name: 'Albinoelf Achromas', type: 'Player', subType: 'Unknown', petOwner: null },
+        ];
+        return jsonResponse(json);
+      }
+      if (query.includes('ExtractReportRankings')) {
+        return jsonResponse({
+          data: {
+            reportData: {
+              report: {
+                rankings: {
+                  data: [{
+                    fightID: 44,
+                    roles: {
+                      tanks: {
+                        characters: [
+                          { id: 114351226, name: 'Apple Pi', class: 'Paladin', spec: 'Protection', amount: 245.6, rankPercent: 84, bracketPercent: 88 },
+                        ],
+                      },
+                      healers: {
+                        characters: [
+                          { id: 114000009, name: 'Albinoelf Achromas', class: 'Priest', spec: 'Holy', amount: 412.8, rankPercent: 89, bracketPercent: 92 },
+                        ],
+                      },
+                      dps: {
+                        characters: [
+                          { id: 114000045, name: 'Myso Happy', class: 'Druid', spec: 'Balance', amount: 618.4, rankPercent: 62, bracketPercent: 71 },
+                        ],
+                      },
+                    },
+                  }],
+                },
+              },
+            },
+          },
+        });
+      }
+    }
+    return baseFetch(input, init);
+  };
+
+  const wcl = new WCLService('test-id', 'test-secret', { instance: 'forever', cacheDir, fetch: fetchImpl });
+  const extraction = await extractFight(wcl, 'T15TEST01', 44, { includeBracketParses: false });
+
+  const myso = extraction.raiders.find(r => r.name === 'Myso Happy');
+  const apple = extraction.raiders.find(r => r.name === 'Apple Pi');
+  const albino = extraction.raiders.find(r => r.name === 'Albinoelf Achromas');
+
+  assert.equal(myso?.className, 'Druid');
+  assert.equal(myso?.specName, 'Balance');
+  assert.equal(myso?.role, 'dps');
+
+  assert.equal(apple?.className, 'Paladin');
+  assert.equal(apple?.specName, 'Protection');
+  assert.equal(apple?.role, 'tank');
+
+  assert.equal(albino?.className, 'Priest');
+  assert.equal(albino?.specName, 'Holy');
+  assert.equal(albino?.role, 'healer');
+
+  // Snapshots carry className + specName + role, and scoring resolves per-spec standards with 0 REVIEW points
+  const snaps = buildSnapshotsFromExtraction(extraction);
+  assert.ok(snaps.every(s => s.raider.className !== 'Unknown' && s.raider.specName !== null));
+
+  const report = scoreSnapshots(snaps);
+  assert.equal(report.raiders.length, 3);
+  for (const card of report.raiders) {
+    assert.equal(card.flaggedForReview, false, `${card.raiderName} should resolve per-spec standard without REVIEW`);
+    assert.equal(card.reviewPoints.length, 0);
+  }
+  const mysoCard = report.raiders.find(r => r.raiderName === 'Myso Happy');
+  assert.equal(mysoCard?.classSpec, 'Druid / Balance');
+  const albinoCard = report.raiders.find(r => r.raiderName === 'Albinoelf Achromas');
+  assert.equal(albinoCard?.classSpec, 'Priest / Holy');
 });

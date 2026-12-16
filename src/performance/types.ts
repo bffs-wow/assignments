@@ -121,6 +121,7 @@ export interface RaiderDebuffFact {
 export interface RaiderParseFact {
   metric: 'dps' | 'hps';
   role: 'tank' | 'healer' | 'dps' | 'unknown';
+  className?: string | null;
   specName: string | null;
   amount: number;
   rankPercent: number | null;
@@ -181,6 +182,7 @@ export interface ExtractedRaider {
   name: string;
   className: string;
   specName: string | null;
+  role?: 'tank' | 'healer' | 'dps' | null;
   characterId: number | null;
   facts: RaiderFacts;
   derived: RaiderDerivedObservations;
@@ -288,6 +290,7 @@ export interface RaiderNightSnapshot {
     name: string;
     className: string;
     specName: string | null;
+    role?: 'tank' | 'healer' | 'dps' | null;
     characterId: number | null;
   };
   /** Placeholder until G3 (#70) / R4 standards scoring evaluates this snapshot. */

@@ -389,6 +389,7 @@ const CLASS_ALIASES: Record<string, string> = {
 const SPEC_ALIASES: Record<string, string> = {
   prot: 'protection',
   protection: 'protection',
+  justicar: 'protection',
   fury: 'fury',
   arms: 'arms',
   holy: 'holy',
@@ -397,6 +398,7 @@ const SPEC_ALIASES: Record<string, string> = {
   feraltank: 'feral-tank',
   bear: 'feral-tank',
   guardian: 'feral-tank',
+  warden: 'feral-tank',
   feraldps: 'feral-dps',
   cat: 'feral-dps',
   balance: 'balance',
@@ -469,6 +471,10 @@ export function normalizeSpecSlug(
   if (!cleaned) return '';
   if (classSlug === 'druid' && (cleaned === 'feral' || cleaned === 'feralcombat')) {
     return normalizeRoleHint(roleHint) === 'tank' ? 'feral-tank' : 'feral-dps';
+  }
+  if (cleaned === 'tank') {
+    if (classSlug === 'druid') return 'feral-tank';
+    if (classSlug === 'warrior' || classSlug === 'paladin') return 'protection';
   }
   return SPEC_ALIASES[cleaned] ?? cleaned;
 }
