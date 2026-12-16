@@ -5,7 +5,7 @@
  *   - `forever` instance host routing (https://forever.warcraftlogs.com/api/v2/client)
  *   - HTTP 401 typed NOT_AUTHENTICATED error with forever opt-in hint
  *   - Database-point rate-limit tracking (databasePointsSpentThisHour / databaseLimitPerHour)
- *   - Per-instance cooldown spell table loading (mop_skills vs forever_skills)
+ *   - Forever cooldown spell table loading (forever_skills.json + options override)
  *   - REPORT_PROBE_QUERY phase & HP fields
  *   - WCLExplorer active instance host/description prompt text
  *
@@ -297,19 +297,19 @@ test('WCLService: REPORT_PROBE_QUERY requests bossPercentage, fightPercentage, l
   }
 });
 
-test('WCLService: selects per-instance cooldown spell tables and filters Forever community pulls without MoP IDs', async (t) => {
+test('WCLService: defaults to forever_skills.json and filters Forever community pulls without non-Forever IDs', async (t) => {
   const cacheDir = makeTempCache(t);
-  const classicSvc = new WCLService('id', 'secret', { instance: 'classic', cacheDir });
+  const defaultSvc = new WCLService('id', 'secret', { cacheDir });
   const foreverSvc = new WCLService('id', 'secret', { instance: 'forever', cacheDir });
 
-  // Classic loads MoP spells (e.g. Healing Tide Totem 108280).
-  assert.equal(classicSvc.getCooldownSpells()[108280], 'Healing Tide Totem');
-  // Forever loads forever_skills.json (no MoP-only 108280; has level-60 Shield Wall 871 & Tranquility 740).
+  // Default instance is forever and loads forever_skills.json (no legacy 108280; has level-60 Shield Wall 871 & Tranquility 740).
+  assert.equal(defaultSvc.getInstance(), 'forever');
+  assert.equal(defaultSvc.getCooldownSpells()[108280], undefined);
   assert.equal(foreverSvc.getCooldownSpells()[108280], undefined);
   assert.equal(foreverSvc.getCooldownSpells()[871], 'Shield Wall');
   assert.equal(foreverSvc.getCooldownSpells()[740], 'Tranquility');
 
-  // Verify getCommunityPulls on `forever` captures Forever cooldowns (871) and ignores MoP-only IDs (108280).
+  // Verify getCommunityPulls on `forever` captures Forever cooldowns (871) and ignores unknown spell IDs (108280).
   const { fetchImpl } = makeMockFetch(({ query, variables }) => {
     if (query.includes('Search')) {
       return jsonResponse({
@@ -407,18 +407,19 @@ test('WCLService: selects per-instance cooldown spell tables and filters Forever
   assert.deepStrictEqual(customSvc.getCooldownSpells(), { 999999: 'Custom Forever CD' });
 });
 
-test('WCLExplorer copy reflects active WCL instance instead of hardcoded classic/MoP text', () => {
-  const foreverDesc = describeWCLInstance('forever');
-  assert.equal(foreverDesc.host, 'forever.warcraftlogs.com');
-  assert.equal(foreverDesc.description, 'World of Warcraft: Forever');
+test('WCLExplorer copy defaults to WoW Forever and reflects active WCL instance', () => {
+  const defaultDesc = describeWCLInstance();
+  assert.equal(defaultDesc.instance, 'forever');
+  assert.equal(defaultDesc.host, 'forever.warcraftlogs.com');
+  assert.equal(defaultDesc.description, 'World of Warcraft: Forever');
 
-  const foreverCopy = buildWCLExplorerCopy('forever');
+  const foreverCopy = buildWCLExplorerCopy();
   assert.match(foreverCopy.toolDescription, /forever\.warcraftlogs\.com — World of Warcraft: Forever/);
   assert.match(foreverCopy.systemPrompt, /forever\.warcraftlogs\.com — World of Warcraft: Forever/);
   assert.doesNotMatch(foreverCopy.toolDescription, /classic\.warcraftlogs\.com|Mists of Pandaria/);
   assert.doesNotMatch(foreverCopy.systemPrompt, /classic\.warcraftlogs\.com|Mists of Pandaria/);
 
   const classicCopy = buildWCLExplorerCopy('classic');
-  assert.match(classicCopy.toolDescription, /classic\.warcraftlogs\.com — Mists of Pandaria Classic/);
-  assert.match(classicCopy.systemPrompt, /classic\.warcraftlogs\.com — Mists of Pandaria Classic/);
+  assert.match(classicCopy.toolDescription, /classic\.warcraftlogs\.com — WoW Classic/);
+  assert.match(classicCopy.systemPrompt, /classic\.warcraftlogs\.com — WoW Classic/);
 });

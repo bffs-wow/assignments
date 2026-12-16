@@ -13,17 +13,15 @@
  *
  * Errors are typed `GoogleSheetsError` so the writer can fall back loudly:
  *   - NOT_AUTHENTICATED — refresh-token grant failed (expired/revoked/401)
- *   - MISSING_SHEET    — GOOGLE_SHEET_ID absent, or no SOO-Assigns-Import tab
+ *   - MISSING_SHEET    — GOOGLE_SHEET_ID absent, or target tab not found
  *   - NETWORK_ERROR    — transport failure / 5xx / unparseable response
  *
  * The token is cached in memory and reused across requests until it approaches
  * expiry (refreshed on demand — Google access tokens last ~1h).
  *
- * `getTab()` is the B1 proof-of-life: it resolves the workbook + tab geometry
- * the whole sheet thread needs. B2 builds the values read/write on the same
- * adapter seam (the unit stub already covers the request-path convention).
+ * `getTab(tabTitle)` resolves workbook + tab geometry for the target tab in a
+ * WoW Forever per-tier raid workbook.
  */
-import { DEFAULT_TAB } from '../shared/sheets-target.ts';
 
 // ---------------------------------------------------------------------------
 // Typed errors (the writer's fall-back switch)
@@ -192,6 +190,7 @@ export interface SheetsEnv {
   clientSecret?: string;
   refreshToken?: string;
   sheetId?: string;
+  tabTitle?: string;
 }
 
 export function resolveSheetsEnv(env: Record<string, string | undefined> = process.env): SheetsEnv {
@@ -200,6 +199,7 @@ export function resolveSheetsEnv(env: Record<string, string | undefined> = proce
     clientSecret: env.GOOGLE_CLIENT_SECRET,
     refreshToken: env.GOOGLE_REFRESH_TOKEN,
     sheetId: env.GOOGLE_SHEET_ID,
+    tabTitle: env.GOOGLE_SHEET_TAB,
   };
 }
 
@@ -224,6 +224,7 @@ export interface GoogleSheetsOptions {
   clientSecret?: string;
   refreshToken?: string;
   sheetId?: string;
+  tabTitle?: string;
 }
 
 export interface TabMeta {
@@ -246,7 +247,7 @@ const EXPIRY_MARGIN_MS = 60_000;
 
 export class GoogleSheetsService {
   readonly sheetId: string | undefined;
-  readonly tabTitle: string;
+  readonly tabTitle: string | undefined;
   readonly hasCustomAdapter: boolean;
   private readonly clientId: string | undefined;
   private readonly clientSecret: string | undefined;
@@ -269,7 +270,7 @@ export class GoogleSheetsService {
     this.clientSecret = clientSecret;
     this.refreshToken = refreshToken;
     this.sheetId = sheetId;
-    this.tabTitle = DEFAULT_TAB;
+    this.tabTitle = options.tabTitle ?? resolved.tabTitle;
     this.hasCustomAdapter = Boolean(options.adapter);
     this.adapter = options.adapter ?? {
       tokenRequest: fetchToken,
@@ -354,15 +355,20 @@ export class GoogleSheetsService {
   }
 
   /**
-   * Resolve the workbook + tab geometry for the SOO-Assigns-Import tab.
-   * Proves authentication and produces the constants the writer needs.
+   * Resolve the workbook + tab geometry for a target tab in the configured
+   * raid workbook. Proves authentication and returns sheet metadata.
    */
-  async getTab(): Promise<TabMeta> {
+  async getTab(tabTitle?: string): Promise<TabMeta> {
     const { sheetId } = this;
+    const targetTab = tabTitle ?? this.tabTitle;
     if (!sheetId || /your_/.test(sheetId)) {
       throw new GoogleSheetsError('MISSING_SHEET',
-        'no test raid sheet configured — set GOOGLE_SHEET_ID in .env',
-        'GOOGLE_SHEET_ID is the test raid sheet id (see issue #22)');
+        'no raid sheet configured — set GOOGLE_SHEET_ID in .env',
+        'GOOGLE_SHEET_ID is the target raid workbook id');
+    }
+    if (!targetTab) {
+      throw new GoogleSheetsError('MISSING_SHEET',
+        'no target tab specified — pass tabTitle or set GOOGLE_SHEET_TAB in .env');
     }
 
     const workbook = await this.request(`/v4/spreadsheets/${encodeURIComponent(sheetId)}?fields=properties(title)`) as {
@@ -378,13 +384,13 @@ export class GoogleSheetsService {
     for (const s of sheets.sheets ?? []) {
       if (!s.properties) continue;
       const title = s.properties.title ?? '';
-      if (title.toLowerCase() === this.tabTitle.toLowerCase()) { found = s.properties; break; }
+      if (title.toLowerCase() === targetTab.toLowerCase()) { found = s.properties; break; }
     }
-    // Title-first, then numeric fallback (B2's block-detection uses the id).
+    // Title-first, then numeric sheetId fallback.
     if (!found) {
       for (const s of sheets.sheets ?? []) {
         if (!s.properties) continue;
-        if (String(s.properties.sheetId ?? '') === String(this.tabTitle) || s.properties.title === this.tabTitle) {
+        if (String(s.properties.sheetId ?? '') === String(targetTab) || s.properties.title === targetTab) {
           found = s.properties;
           break;
         }
@@ -392,13 +398,13 @@ export class GoogleSheetsService {
     }
     if (!found || typeof found.sheetId !== 'number') {
       throw new GoogleSheetsError('MISSING_SHEET',
-        `no "${this.tabTitle}" tab in workbook "${workbookTitle}"`,
-        'check GOOGLE_SHEET_ID points at "AI BFFS SOO Assigns"');
+        `no "${targetTab}" tab in workbook "${workbookTitle}"`,
+        'check GOOGLE_SHEET_ID and target tab title');
     }
 
     return {
       sheetId: found.sheetId,
-      title: found.title ?? this.tabTitle,
+      title: found.title ?? targetTab,
       rowCount: found.gridProperties?.rowCount ?? 0,
       columnCount: found.gridProperties?.columnCount ?? 0,
       workbookTitle,

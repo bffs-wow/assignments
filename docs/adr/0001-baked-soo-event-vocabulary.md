@@ -1,4 +1,6 @@
-# Baked SOO event vocabulary
+# [RETIRED] Baked SOO event vocabulary
+
+> **Status: RETIRED (2026-12-16, #72 / T6).** Mists of Pandaria / Siege of Orgrimmar support was removed when the repo moved to a **WoW Forever-only** baseline. `src/data/soo-encounters.json` and `src/serializer/*` have been deleted; WoW Forever event vocabularies are bootstrapped from Warcraft Logs (`forever.warcraftlogs.com`). Kept for historical reference only.
 
 The raid sheet holds the canonical per-boss event vocabulary (MoP-Data-Assigns,
 the display-name side of the event key lookups). We decided to bake a snapshot

@@ -15,6 +15,6 @@ The user message contains JSON of community log data from successful pulls by to
 Extract the "community practices" — specifically, which major cooldowns are used in response to which boss abilities or phases.
 
 Provide a concise summary of the standard strategy. For example:
-- "Desperate Measures Sun: Typically covered by Healing Tide Totem and Spirit Link Totem."
-- "Mark of Anguish: Tanks receive Hand of Sacrifice and Pain Suppression."`;
+- "Wrath of Ragnaros: Tanks rotate Shield Wall and Last Stand; healers prepare Tranquility."
+- "Bellowing Roar: Priests apply Fear Ward and shamans drop Tremor Totem."`;
 }

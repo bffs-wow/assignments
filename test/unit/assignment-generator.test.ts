@@ -1,12 +1,11 @@
 /**
- * Unit tests for AssignmentGenerator prompt steering (issues #33 and #34).
+ * Unit tests for AssignmentGenerator prompt steering (WoW Forever baseline).
  *
- * #33: the generator should lean on the canonical event whitelist when the
- *      community strategy names events that may not exist (e.g. the
- *      hallucinated Magnetic Crush on Blackfuse).
- * #34: the Blackfuse Shredder -16s pre-call is first-occurrence-only —
- *      later shredders repeat on irregular gaps, so fixed offsets must not
- *      be reused for occurrence 2+.
+ * Verifies:
+ * - Canonical event whitelist embedding and exact-name instruction
+ * - Guard against hallucinated events from community-strategy prose
+ * - First-occurrence-only pre-call offset rule (no fixed offsets on irregular 2+ casts)
+ * - World of Warcraft: Forever raid leader framing
  */
 import { test } from 'node:test';
 import assert from 'node:assert';
@@ -15,61 +14,58 @@ import { AssignmentGenerator, buildGeneratorPrompt } from '../../src/agents/assi
 import * as v from 'valibot';
 
 const baseOpts = {
-  timeline: [[17, 'ENCOUNTER_START', 'Immerseus']],
-  roleMappings: { DISC1: { name: 'Sjue' }, PROTWARR1: { name: 'omo' } },
-  skillsData: { heal: [], dps: [], tank: [] },
-  communityStrategy: 'Pump Healing Tide on Magnetic Crush.',
+  timeline: [[17, 'ENCOUNTER_START', 'Ragnaros']],
+  roleMappings: { PRIEST1: { name: 'Sjue' }, PROTWARR1: { name: 'omo' } },
+  skillsData: { roles: {}, spells: {} },
+  communityStrategy: 'Pop Tranquility on Magma Burst.',
   canonicalEvents: [
-    'Encounter Start (IMM)',
-    'Health % (IMM)',
-    'Swirl',
-    'Encounter Start (BLA)',
-    'Shredder',
-    'Overload 1',
+    'Encounter Start (Ragnaros)',
+    'Wrath of Ragnaros',
+    'Submerge',
+    'Phase 1',
+    'Phase 2',
   ],
 };
 
-test('T1/#33: buildGeneratorPrompt embeds the canonical event whitelist verbatim', () => {
+test('buildGeneratorPrompt targets World of Warcraft: Forever and embeds the canonical event whitelist verbatim', () => {
   const prompt = buildGeneratorPrompt(baseOpts);
+  assert.ok(prompt.includes('World of Warcraft: Forever'));
   assert.ok(prompt.includes('Canonical Event Whitelist:'));
   assert.ok(prompt.includes(JSON.stringify(baseOpts.canonicalEvents)));
 });
 
-test('T1/#33: buildGeneratorPrompt keeps EVENT NAMES MUST BE EXACT and maps numbered variants', () => {
+test('buildGeneratorPrompt keeps EVENT NAMES MUST BE EXACT and maps numbered variants', () => {
   const prompt = buildGeneratorPrompt(baseOpts);
-  assert.ok(prompt.includes('EVENT NAMES MUST BE EXACT: use only the event names from the "Canonical Event Whitelist"'));
-  assert.ok(prompt.includes('"Overload 1".."Overload 10"'), 'numbered-variant mapping hint present');
+  assert.ok(prompt.includes('EVENT NAMES MUST BE EXACT:'));
+  assert.ok(prompt.includes('"Phase 1".."Phase 3"'), 'numbered-variant mapping hint present');
 });
 
-test('T1/#33: buildGeneratorPrompt warns that community-strategy events may never occur (Magnetic Crush hallucination)', () => {
+test('buildGeneratorPrompt warns that community-strategy events may not exist in the timeline', () => {
   const prompt = buildGeneratorPrompt(baseOpts);
   assert.ok(prompt.includes('COMMUNITY-STRATEGY EVENTS MAY NOT EXIST'));
-  assert.ok(prompt.includes('Magnetic Crush'));
-  assert.ok(prompt.includes('Shredder'), 'points at the real BLA event instead');
+  assert.ok(prompt.includes('inapplicable'));
 });
 
-test('T1/#33: buildGeneratorPrompt omits the whitelist-related wording without breaking when canonicalEvents is missing', () => {
+test('buildGeneratorPrompt handles missing canonicalEvents gracefully', () => {
   const prompt = buildGeneratorPrompt({ ...baseOpts, canonicalEvents: undefined });
   assert.ok(prompt.includes('Event Whitelist:\n[]'));
 });
 
-test('T1/#34: buildGeneratorPrompt notes the shredder pre-call (-16s) is first-occurrence-only', () => {
+test('buildGeneratorPrompt notes pre-call offsets are first-occurrence-only', () => {
   const prompt = buildGeneratorPrompt(baseOpts);
-  assert.ok(prompt.includes('SHREDDER/LATE-PHASE PRE-CALLS ARE FIRST-OCCURRENCE-ONLY'));
-  assert.ok(prompt.includes('-16s'), 'mentions the Blackfuse pre-call offset');
+  assert.ok(prompt.includes('PRE-CALL OFFSETS ARE FIRST-OCCURRENCE-ONLY'));
   assert.ok(prompt.includes('irregular gaps'), 'explains irregular later-occurrence gaps');
-  assert.ok(prompt.includes('Overload'), 'points to attaching CDs at the Overload event instead');
 });
 
-test('T1/#34: buildGeneratorPrompt keeps the mass-fire rule for CD reuse separate (no collision with pre-call rule)', () => {
+test('buildGeneratorPrompt keeps rules 8 and 9 separate', () => {
   const prompt = buildGeneratorPrompt(baseOpts);
   const rule8 = prompt.match(/8\. COMMUNITY-STRATEGY[^\n]*/)?.[0] ?? '';
-  const rule9 = prompt.match(/9\. SHREDDER[^\n]*/)?.[0] ?? '';
-  assert.ok(rule8.length > 0 && rule9.length > 0, 'both new rules present');
+  const rule9 = prompt.match(/9\. PRE-CALL[^\n]*/)?.[0] ?? '';
+  assert.ok(rule8.length > 0 && rule9.length > 0, 'both rules present');
 });
 
-test('T1: AssignmentGenerator.initialData schema accepts the same shape as before', () => {
+test('AssignmentGenerator.initialData schema accepts the expected shape', () => {
   const ok = { ...baseOpts };
   const parse = v.safeParse(AssignmentGenerator.initialData, ok);
-  assert.ok(parse.success, 'initialData still validates');
+  assert.ok(parse.success, 'initialData validates');
 });

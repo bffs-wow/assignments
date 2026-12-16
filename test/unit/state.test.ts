@@ -50,7 +50,7 @@ test('artifactPath points into the state dir', (t) => {
 
 test('saveJson/loadJson round-trip preserves data', (t) => {
   const dir = withStateDir(t);
-  const data = { fights: [{ id: 4, name: 'The Fallen Protectors' }] };
+  const data = { fights: [{ id: 4, name: 'Ragnaros' }] };
   saveJson(dir, ARTIFACTS.timeline, data);
   assert.deepEqual(loadJson(dir, ARTIFACTS.timeline), data);
 });

@@ -113,34 +113,26 @@ export interface CommunityPull {
 
 const TOKEN_URL = 'https://www.warcraftlogs.com/oauth/token';
 
-// MoP classic is the default instance for this project (see wcl skill:
-// mop -> classic -> classic.warcraftlogs.com). Override with $WCL_INSTANCE.
+// WoW Forever is the default instance for this project. Override with $WCL_INSTANCE.
 export const INSTANCE_HOSTS = {
+  forever: 'https://forever.warcraftlogs.com',
   retail: 'https://www.warcraftlogs.com',
   classic: 'https://classic.warcraftlogs.com',
   fresh: 'https://fresh.warcraftlogs.com',
   vanilla: 'https://vanilla.warcraftlogs.com',
   sod: 'https://sod.warcraftlogs.com',
-  forever: 'https://forever.warcraftlogs.com',
 } as const;
 
 export const INSTANCE_DESCRIPTIONS: Record<WCLInstance, string> = {
+  forever: 'World of Warcraft: Forever',
   retail: 'World of Warcraft Retail (Midnight)',
-  classic: 'Mists of Pandaria Classic',
+  classic: 'WoW Classic',
   fresh: 'WoW Classic Fresh',
   vanilla: 'WoW Classic Era (Vanilla)',
   sod: 'WoW Classic Season of Discovery',
-  forever: 'World of Warcraft: Forever',
 };
 
-const INSTANCE_SKILLS_FILES: Record<WCLInstance, string> = {
-  retail: 'mop_skills.json',
-  classic: 'mop_skills.json',
-  fresh: 'forever_skills.json',
-  vanilla: 'forever_skills.json',
-  sod: 'forever_skills.json',
-  forever: 'forever_skills.json',
-};
+const DEFAULT_SKILLS_FILE = 'forever_skills.json';
 
 export const FOREVER_OPT_IN_URL = 'https://forever.warcraftlogs.com/profile';
 
@@ -151,7 +143,7 @@ export function describeWCLInstance(instanceName?: string): {
   host: string;
   description: string;
 } {
-  const raw = instanceName || process.env.WCL_INSTANCE || 'classic';
+  const raw = instanceName || process.env.WCL_INSTANCE || 'forever';
   if (!(raw in INSTANCE_HOSTS)) {
     throw new WCLServiceError('BAD_INPUT', `unknown WCL instance: ${raw}`,
       `one of: ${Object.keys(INSTANCE_HOSTS).join(', ')}`);
@@ -185,7 +177,7 @@ const DAMAGE_WINDOW_MS = 5000;
 const ALIGN_BEFORE_MS = 2000;
 const ALIGN_AFTER_MS = 5000;
 
-// Load per-instance assignable-spell list (id -> name) from src/data/*_skills.json.
+// Load assignable-spell list (id -> name) from src/data/forever_skills.json (or an override path).
 function loadCooldownSpells(skillsFile: string): Record<number, string> {
   try {
     const skillsData = JSON.parse(fs.readFileSync(skillsFile, 'utf8'));
@@ -313,7 +305,7 @@ class WCLService {
       this.cooldownSpells = { ...options.cooldownSpells };
     } else {
       const skillsPath = options.skillsFile
-        || path.join(import.meta.dirname, '..', 'data', INSTANCE_SKILLS_FILES[this.instance]);
+        || path.join(import.meta.dirname, '..', 'data', DEFAULT_SKILLS_FILE);
       this.cooldownSpells = loadCooldownSpells(skillsPath);
     }
     this.cooldownIds = new Set(Object.keys(this.cooldownSpells).map(Number));
@@ -643,8 +635,8 @@ class WCLService {
         'pass a numeric encounter ID or check spelling');
     }
     if (hits.length > 1) {
-      // Some raids map to several zone ids (e.g. MoP Classic progression vs its
-      // legacy mirror) with equivalent live data. Prefer the first deterministically
+      // Some raids map to several zone ids (e.g. progression vs legacy zone
+      // mirrors) with equivalent live data. Prefer the first deterministically
       // and surface the candidates — pass a numeric id whenever you need a specific one.
       console.log(`[wcl] encounter "${nameOrId}" matched multiple ids; using ${hits[0].id} (${hits[0].zone}). ` +
         `Candidates: ${hits.map(h => `#${h.id} (${h.zone})`).join(', ')}`);

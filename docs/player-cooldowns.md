@@ -1,4 +1,6 @@
-# Player cooldown data (mop_skills.json) — sources and caveats
+# [RETIRED] Player cooldown data (mop_skills.json) — sources and caveats
+
+> **Status: RETIRED (2026-12-16, #72 / T6).** Historical MoP Classic cooldown audit. `src/data/mop_skills.json` was removed and replaced by `src/data/forever_skills.json` in the WoW Forever-only baseline.
 
 `src/data/mop_skills.json` now carries a **duration** seconds per skill and
 **cooldown** seconds verified against live Wowhead (Mists of Pandaria Classic),

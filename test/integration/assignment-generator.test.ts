@@ -26,19 +26,19 @@ after(async () => {
 });
 
 const skillsData = JSON.parse(
-  readFileSync(new URL('../../src/data/mop_skills.json', import.meta.url), 'utf8'),
+  readFileSync(new URL('../../src/data/forever_skills.json', import.meta.url), 'utf8'),
 );
 
 const timeline = [
-  { timestamp: 0, type: 'encounter_start', name: 'Encounter Start (The Fallen Protectors)', description: 'The fight begins.', damage: 0 },
-  { timestamp: 50000, type: 'cast', name: 'Mark of Anguish', description: 'Boss ability — heavy single-target tank damage.', damage: 1200000 },
-  { timestamp: 90000, type: 'cast', name: 'Calamity', description: 'Boss ability — heavy raid-wide damage.', damage: 3000000 },
+  { timestamp: 0, type: 'encounter_start', name: 'Encounter Start (Ragnaros)', description: 'The fight begins.', damage: 0 },
+  { timestamp: 50000, type: 'cast', name: 'Wrath of Ragnaros', description: 'Boss ability — heavy knockback and tank damage.', damage: 120000 },
+  { timestamp: 90000, type: 'cast', name: 'Magma Blast', description: 'Boss ability — heavy raid-wide fire damage.', damage: 300000 },
 ];
 
 const roleMappings = {
-  DISC1: { name: 'Heala', class: 'Priest', spec: 'Discipline' },
-  PROTPALA1: { name: 'Tanky', class: 'Paladin', spec: 'Protection' },
-  RSHAM1: { name: 'Totems', class: 'Shaman', spec: 'Restoration' },
+  PRIEST1: { name: 'Heala', class: 'Priest', spec: 'Holy' },
+  PROTWARR1: { name: 'Tanky', class: 'Warrior', spec: 'Protection' },
+  RDRUID1: { name: 'Trees', class: 'Druid', spec: 'Restoration' },
   ALL: {},
 };
 
@@ -59,11 +59,11 @@ test('AssignmentGenerator: model produces a valid, schema-conformant assignment 
   assert.ok(Array.isArray(assignments) && assignments.length > 0, 'expected at least one assignment');
   assert.ok(v.safeParse(v.array(assignmentSchema), assignments).success, 'assignments must conform to the schema');
 
-  // Spot-check the rules: Bloodlust on encounter start, coverage for Calamity.
+  // Spot-check the rules: Bloodlust on encounter start, coverage for Magma Blast.
   const bloodlust = assignments.find(a => /bloodlust|time warp|heroism/i.test(a.spellName));
   assert.ok(bloodlust, 'expected a Bloodlust-style assignment');
   assert.ok(bloodlust.roleTag === 'ALL', 'Bloodlust should be assigned to ALL');
 
-  const calamity = assignments.find(a => /calamity/i.test(a.event));
-  assert.ok(calamity, 'expected an assignment covering Calamity');
+  const magmaBlast = assignments.find(a => /magma blast/i.test(a.event));
+  assert.ok(magmaBlast, 'expected an assignment covering Magma Blast');
 });

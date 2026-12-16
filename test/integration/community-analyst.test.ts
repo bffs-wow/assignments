@@ -26,16 +26,16 @@ const fakeLogs = [
   {
     guild: 'Method Test',
     events: [
-      { timestamp: 1000, type: 'cast', abilityName: 'Healing Tide Totem', context: 'Desperate Measures Sun' },
-      { timestamp: 5000, type: 'cast', abilityName: 'Spirit Link Totem', context: 'Desperate Measures Sun' },
-      { timestamp: 9000, type: 'cast', abilityName: 'Power Word: Barrier', context: 'Calamity' },
+      { timestamp: 1000, type: 'cast', abilityName: 'Tranquility', context: 'Wrath of Ragnaros' },
+      { timestamp: 5000, type: 'cast', abilityName: 'Mana Tide Totem', context: 'Wrath of Ragnaros' },
+      { timestamp: 9000, type: 'cast', abilityName: 'Fear Ward', context: 'Bellowing Roar' },
     ],
   },
   {
     guild: 'Limit Test',
     events: [
-      { timestamp: 2000, type: 'cast', abilityName: 'Hand of Sacrifice', context: 'Mark of Anguish' },
-      { timestamp: 2000, type: 'cast', abilityName: 'Pain Suppression', context: 'Mark of Anguish' },
+      { timestamp: 2000, type: 'cast', abilityName: 'Shield Wall', context: 'Shadow Flame' },
+      { timestamp: 2000, type: 'cast', abilityName: 'Blessing of Sacrifice', context: 'Shadow Flame' },
     ],
   },
 ];
@@ -48,7 +48,7 @@ test('CommunityAnalyst: real prompt -> text summary of community practices', { s
   assert.ok(reply.text && reply.text.length > 0, 'expected a non-empty text reply');
   assert.match(
     reply.text,
-    /Healing Tide|Spirit Link|Desperate Measures|Mark of Anguish/i,
+    /Tranquility|Mana Tide|Wrath of Ragnaros|Shadow Flame/i,
     `summary should reference the practice spells, got: ${reply.text.slice(0, 200)}`,
   );
 });
