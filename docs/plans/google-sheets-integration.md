@@ -1,6 +1,8 @@
-# Plan: Google Sheets Integration
+# [RETIRED] Plan: Google Sheets Integration
 
-**Status:** Approved for Planning
+> **Status: RETIRED (2026-12-16, #72 / T6).** Historical MoP `SOO-Assigns-Import` / COUNT-block integration plan. The SoO sheet writer (`src/services/sheets-writer.ts`) has been retired; WoW Forever live-follow sheet integration (#47) reuses `src/services/google-sheets.ts`.
+
+**Status:** Retired (superseded by #47 / #72)
 **Date:** 2024-07-30
 **Owner:** @seanm
 

@@ -52,7 +52,7 @@ if (!rosterEventId) {
 
 const wcl = getWCLService();
 const skillsData = JSON.parse(
-  fs.readFileSync(new URL('../src/data/mop_skills.json', import.meta.url), 'utf8'),
+  fs.readFileSync(new URL('../src/data/forever_skills.json', import.meta.url), 'utf8'),
 );
 
 const flue = await start({ agents: [CommunityAnalyst, AssignmentGenerator], db: sqlite() });

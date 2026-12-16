@@ -1,4 +1,6 @@
-# Component review — Raid Assignment Automation
+# [RETIRED] Component review — Raid Assignment Automation
+
+> **Status: RETIRED (2026-12-16, #72 / T6).** Historical MoP / Siege of Orgrimmar architecture review (2025-08-25). Retained for historical context; the repo is now WoW Forever-only (`forever_skills.json`, `forever.warcraftlogs.com`, live-follow sheet under #47).
 
 Full component-by-component review and documentation round. Date: 2025-08-25.
 Sources of truth: the codebase (`src/`, `scripts/`, `test/`), the domain

@@ -16,7 +16,7 @@
  *   2. SPEC_RULES          — automatic class+spec => role-tag-base rules for
  *      real classes (handles spec suffix/alias normalization).
  *
- * All role tags here are the sheet's actual tags (docs/tot-assigns-csv-format.md).
+ * All role tags here are canonical roster role tags used across the Forever pipeline.
  */
 
 /** A normalized RaidHelper sign-up (as returned by getEventRoster / _normalizeMember). */

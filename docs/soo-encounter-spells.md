@@ -1,4 +1,6 @@
-# SOO encounter spell database — source notes
+# [RETIRED] SOO encounter spell database — source notes
+
+> **Status: RETIRED (2026-12-16, #72 / T6).** Historical MoP / Siege of Orgrimmar documentation. `src/data/soo-spells.json` and `src/data/soo-encounters.json` were removed in the WoW Forever-only baseline.
 
 `src/data/soo-spells.json` cross-references the baked event vocabulary
 (`src/data/soo-encounters.json`) with the real spells behind it, for every

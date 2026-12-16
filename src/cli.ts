@@ -9,7 +9,7 @@
  */
 import { Command, Option, InvalidArgumentError } from 'commander';
 
-const INSTANCE_CHOICES = ['retail', 'classic', 'fresh', 'vanilla', 'sod', 'forever'];
+const INSTANCE_CHOICES = ['forever', 'retail', 'classic', 'fresh', 'vanilla', 'sod'];
 
 /** Options as dispatched to a handler (commander's parsed option bag). */
 export type CliOptions = Record<string, any>;
@@ -26,8 +26,6 @@ export interface Handlers {
   review: (opts: CliOptions) => void | Promise<void>;
   refine: (opts: CliOptions) => void | Promise<void>;
   explore: (opts: CliOptions) => void | Promise<void>;
-  /** Push the committed assignments to the test raid sheet's COUNT block (B4). */
-  push: (opts: CliOptions) => void | Promise<void>;
 }
 
 // Strict integer coercion: rejects "1.5" and "abc" outright instead of letting
@@ -43,10 +41,10 @@ function parseFightId(value: string): number {
 
 // Fresh Option per command: a shared Option instance is stateful in commander.
 function instanceOption(): Option {
-  return new Option('-i, --instance <x>', 'WCL instance: retail | classic | fresh | vanilla | sod | forever')
+  return new Option('-i, --instance <x>', 'WCL instance: forever | retail | classic | fresh | vanilla | sod')
     .env('WCL_INSTANCE')
     .choices(INSTANCE_CHOICES)
-    .default('classic');
+    .default('forever');
 }
 
 function stateOption(): Option {
@@ -61,7 +59,7 @@ export function createProgram(handlers: Handlers): Command {
   const program = new Command();
   program
     .name('index.js')
-    .description('WoW Classic Raid Assignment Automation');
+    .description('WoW Forever Raid Assignment Automation');
   // No root action: bare invocation is the entry point's job (it calls the
   // menu directly). Without an action handler, commander errors on unknown
   // commands instead of letting them fall through to a menu.
@@ -95,7 +93,7 @@ export function createProgram(handlers: Handlers): Command {
   program
     .command('generate')
     .description('Generate assignments from the artifacts in state (no WCL report needed)')
-    .option('-e, --encounter <name|id>', 'Encounter name or id (for boss resolution / the sheet push)')
+    .option('-e, --encounter <name|id>', 'Encounter name or id')
     .addOption(raidhelperEventOption())
     .addOption(stateOption())
     .action((opts) => handlers.generate(opts));
@@ -131,14 +129,6 @@ export function createProgram(handlers: Handlers): Command {
     .addOption(instanceOption())
     .addOption(stateOption())
     .action((opts) => handlers.explore(opts));
-
-  program
-    .command('push')
-    .description('Push the committed assignments to the test raid sheet COUNT block (no regeneration)')
-    .option('-e, --encounter <name|id>', 'Encounter name or id (defaults to the committed boss)')
-    .option('--yes', 'Skip the confirmation prompt')
-    .addOption(stateOption())
-    .action((opts) => handlers.push(opts));
 
   return program;
 }

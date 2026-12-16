@@ -20,9 +20,8 @@ const skip = !hasWCL && 'WCL_CLIENT_ID / WCL_CLIENT_SECRET not set in .env';
 
 const service = new WCLService(id, secret);
 
-// The MoP Classic Fallen Protectors (resolved by name; the resolver picks a
-// valid ambiguous match deterministically).
-const ENCOUNTER = 'The Fallen Protectors';
+// WoW Forever encounter (resolved by name; override via WCL_ENCOUNTER if needed).
+const ENCOUNTER = process.env.WCL_ENCOUNTER || 'Ragnaros';
 
 test('WCL: auth + a real API round-trip', { skip }, async () => {
   const data = await service.executeQuery('query { worldData { expansions { id name } } }');

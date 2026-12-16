@@ -1,4 +1,6 @@
-# R1 — SOO-Assigns-Import live geometry + per-boss COUNT capacities
+# [RETIRED] R1 — SOO-Assigns-Import live geometry + per-boss COUNT capacities
+
+> **Status: RETIRED (2026-12-16, #72 / T6).** Historical MoP `SOO-Assigns-Import` tab geometry research. Kept for reference only; the `SOO-Assigns-Import` writer and `scripts/r1-dump-sheet.mjs` were removed in the WoW Forever-only baseline.
 
 > Research ticket #20. Authoritative layout of the test raid sheet's
 > **SOO-Assigns-Import** tab, captured 2026-09-01 from the live workbook

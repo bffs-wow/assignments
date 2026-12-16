@@ -207,7 +207,7 @@ if [[ -z "$OAUTH_PORT" ]]; then
 fi
 printf '  %scallback listener → http://127.0.0.1:%s/%s (override OAUTH_PORT=<port>)\n' "$DIM" "$OAUTH_PORT" "$RESET"
 
-banner "Google OAuth for the SOO sheets push"
+banner "Google OAuth for WoW Forever raid sheets"
 
 # ── Stage 1: Google Cloud project ─────────────────────────────────────────
 stage "Google Cloud — project"

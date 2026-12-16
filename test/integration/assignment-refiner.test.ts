@@ -26,20 +26,20 @@ after(async () => {
 
 const currentAssignments = [
   { event: 'Encounter Start', occurrence: 1, roleTag: 'ALL', timingOffset: 1, spellName: 'Bloodlust', notes: '', spellId: '' },
-  { event: 'Calamity', occurrence: 1, roleTag: 'RSHAM1', timingOffset: 1, spellName: 'Healing Tide Totem', notes: '', spellId: '' },
+  { event: 'Wrath of Ragnaros', occurrence: 1, roleTag: 'RDRUID1', timingOffset: 1, spellName: 'Tranquility', notes: '', spellId: '' },
 ];
 
 test('AssignmentRefiner: prompt includes canonical event whitelist and exact-name instruction', () => {
   const prompt = buildRefinerPrompt({
     currentAssignments,
     humanFeedback: 'move to blue marker',
-    canonicalEvents: ['Encounter Start (FAL)', 'Calamity', 'Defiled Ground'],
-    roleMappings: { RSHAM1: { name: 'Totems' } },
+    canonicalEvents: ['Encounter Start', 'Wrath of Ragnaros', 'Submerge'],
+    roleMappings: { RDRUID1: { name: 'Trees' } },
   });
   assert.ok(prompt.includes('Canonical Event Whitelist for this boss:'));
-  assert.ok(prompt.includes('["Encounter Start (FAL)","Calamity","Defiled Ground"]'));
+  assert.ok(prompt.includes('["Encounter Start","Wrath of Ragnaros","Submerge"]'));
   assert.ok(prompt.includes('Resolved Role Tags:'));
-  assert.ok(prompt.includes('["RSHAM1"]'));
+  assert.ok(prompt.includes('["RDRUID1"]'));
   assert.ok(prompt.includes('EVENT NAMES MUST BE EXACT: use only event names from the Canonical Event Whitelist below. Do NOT paraphrase.'));
 });
 
@@ -49,9 +49,9 @@ test('AssignmentRefiner: accepts canonicalEvents and roleMappings in initialData
     message: 'Apply the raid leader feedback.',
     initialData: {
       currentAssignments,
-      humanFeedback: 'add an assignment for everyone to move to the blue marker during Calamity',
-      canonicalEvents: ['Encounter Start (FAL)', 'Calamity'],
-      roleMappings: { RSHAM1: { name: 'Totems' } },
+      humanFeedback: 'add an assignment for everyone to move to the blue marker during Submerge',
+      canonicalEvents: ['Encounter Start', 'Wrath of Ragnaros', 'Submerge'],
+      roleMappings: { RDRUID1: { name: 'Trees' } },
     },
   });
   assert.ok(receipt.submissionId, 'expected dispatch to be accepted without error');
@@ -63,9 +63,9 @@ test('AssignmentRefiner: applies human feedback and returns a schema-valid updat
     message: 'Apply the raid leader feedback.',
     initialData: {
       currentAssignments,
-      humanFeedback: "add an assignment for everyone to move to the blue marker during Calamity",
-      canonicalEvents: ['Encounter Start (FAL)', 'Calamity'],
-      roleMappings: { RSHAM1: { name: 'Totems' } },
+      humanFeedback: "add an assignment for everyone to move to the blue marker during Submerge",
+      canonicalEvents: ['Encounter Start', 'Wrath of Ragnaros', 'Submerge'],
+      roleMappings: { RDRUID1: { name: 'Trees' } },
     },
   });
   const reply = await agent.read(receipt);

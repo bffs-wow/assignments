@@ -35,7 +35,6 @@ function makeHandlers(): { handlers: Handlers; calls: any[] } {
     review: (opts) => { calls.push(['review', opts]); },
     refine: (opts) => { calls.push(['refine', opts]); },
     explore: (opts) => { calls.push(['explore', opts]); },
-    push: (opts) => { calls.push(['push', opts]); },
   };
   return { handlers, calls };
 }
@@ -67,7 +66,7 @@ function run(argv: string[], env?: string): { calls: any[]; error: any } {
   }
 }
 
-const ARGS = { report: 'aBcDeFgH1Xx', fight: 4, encounter: 'The Fallen Protectors' };
+const ARGS = { report: 'aBcDeFgH1Xx', fight: 4, encounter: 'Ragnaros' };
 
 test('bare invocation runs nothing: missing subcommand shows help and exits 1; the menu is the entry point\'s explicit choice, not an automatic run', () => {
   const { calls, error } = run([]);
@@ -80,10 +79,10 @@ test('bare invocation runs nothing: missing subcommand shows help and exits 1; t
   assert.ok(true);
 });
 
-test('timeline dispatches with report, coerced fight, and default instance', () => {
+test('timeline dispatches with report, coerced fight, and default instance (forever)', () => {
   const { calls, error } = run(['timeline', '-r', ARGS.report, '-f', '4']);
   assert.ifError(error);
-  assert.equal(calls.length, 1); const [n, o] = calls[0]; assert.equal(n, 'timeline'); assert.equal(o.report, ARGS.report); assert.equal(o.fight, 4); assert.equal(o.instance, 'classic'); assert.equal(o.state, undefined);
+  assert.equal(calls.length, 1); const [n, o] = calls[0]; assert.equal(n, 'timeline'); assert.equal(o.report, ARGS.report); assert.equal(o.fight, 4); assert.equal(o.instance, 'forever'); assert.equal(o.state, undefined);
 });
 
 test('timeline requires --report (exit 1)', () => {
@@ -113,7 +112,7 @@ test('timeline rejects a fractional fight id as invalid argument', () => {
 test('timeline rejects an unknown instance, listing the allowed choices', () => {
   const { error } = run(['timeline', '-r', ARGS.report, '-f', '1', '-i', 'bogus']);
   assert.equal(error.exitCode, 1);
-  assert.match(error.message, /Allowed choices are retail, classic, fresh, vanilla, sod, forever/);
+  assert.match(error.message, /Allowed choices are forever, retail, classic, fresh, vanilla, sod/);
 });
 
 test('timeline accepts forever instance via flag and WCL_INSTANCE env', () => {
@@ -149,7 +148,7 @@ test('mappings requires an event source: -R missing => handled at runtime, not a
 test('community dispatches with the encounter', () => {
   const { calls, error } = run(['community', '-e', ARGS.encounter]);
   assert.ifError(error);
-  assert.equal(calls.length, 1); const [n, o] = calls[0]; assert.equal(n, 'community'); assert.equal(o.encounter, ARGS.encounter); assert.equal(o.instance, 'classic'); assert.equal(o.state, undefined);
+  assert.equal(calls.length, 1); const [n, o] = calls[0]; assert.equal(n, 'community'); assert.equal(o.encounter, ARGS.encounter); assert.equal(o.instance, 'forever'); assert.equal(o.state, undefined);
 });
 
 test('generate runs with no required options', () => {
@@ -166,11 +165,11 @@ test('generate dispatches -R/--raidhelper-event (roster id, no report)', () => {
 });
 
 test('run dispatches -R, -e, and -r/-f independently', () => {
-  const { calls, error } = run(['run', '-R', '1542926745605242951', '-e', 'Immerseus', '-r', 'aBcDeFgH1Xx', '-f', '2']);
+  const { calls, error } = run(['run', '-R', '1542926745605242951', '-e', 'Ragnaros', '-r', 'aBcDeFgH1Xx', '-f', '2']);
   assert.ifError(error);
   assert.equal(calls.length, 1); const [n, o] = calls[0]; assert.equal(n, 'run');
   assert.equal(o.raidhelperEvent, '1542926745605242951');
-  assert.equal(o.encounter, 'Immerseus');
+  assert.equal(o.encounter, 'Ragnaros');
   assert.equal(o.report, 'aBcDeFgH1Xx');
   assert.equal(o.fight, 2);
 });
@@ -190,14 +189,14 @@ test('mappings requires an event source: -R missing => handled at runtime, not a
 
 test('community dispatches -R (raidhelper) + -e (encounter name) together', () => {
   const R = '1542926745605242951';
-  const { calls, error } = run(['community', '-R', R, '-e', 'Immerseus']);
+  const { calls, error } = run(['community', '-R', R, '-e', 'Ragnaros']);
   assert.ifError(error);
-  assert.equal(calls.length, 1); const [n, o] = calls[0]; assert.equal(n, 'community'); assert.equal(o.raidhelperEvent, R); assert.equal(o.encounter, 'Immerseus');
+  assert.equal(calls.length, 1); const [n, o] = calls[0]; assert.equal(n, 'community'); assert.equal(o.raidhelperEvent, R); assert.equal(o.encounter, 'Ragnaros');
 });
 
 test('explicit -R beats RAID_HELPER_EVENT_ID env when both are set (flag > env)', () => {
   const R = '1542926745605242951';
-  const { calls, error } = run(['run', '-R', R, '-e', 'Immerseus', '-r', 'aBcDeFgH1Xx', '-f', '2']);
+  const { calls, error } = run(['run', '-R', R, '-e', 'Ragnaros', '-r', 'aBcDeFgH1Xx', '-f', '2']);
   assert.ifError(error);
   assert.equal(calls.length, 1); const [n, o] = calls[0]; assert.equal(n, 'run');
   assert.equal(o.raidhelperEvent, R); // the flag wins even if the env were set
@@ -206,7 +205,7 @@ test('explicit -R beats RAID_HELPER_EVENT_ID env when both are set (flag > env)'
 test('run accepts missing params (prompted later, not a commander error)', () => {
   const { calls, error } = run(['run']);
   assert.ifError(error);
-  assert.equal(calls.length, 1); const [n, o] = calls[0]; assert.equal(n, 'run'); assert.equal(o.report, undefined); assert.equal(o.fight, undefined); assert.equal(o.encounter, undefined); assert.equal(o.instance, 'classic'); assert.equal(o.state, undefined);
+  assert.equal(calls.length, 1); const [n, o] = calls[0]; assert.equal(n, 'run'); assert.equal(o.report, undefined); assert.equal(o.fight, undefined); assert.equal(o.encounter, undefined); assert.equal(o.instance, 'forever'); assert.equal(o.state, undefined);
 });
 
 test('review runs with no required options', () => {
@@ -228,23 +227,11 @@ test('refine dispatches with feedback; missing --feedback errors', () => {
 test('explore dispatches with a query; missing -q errors', () => {
   const ok = run(['explore', '-q', 'what were the boss casts?']);
   assert.ifError(ok.error);
-  assert.equal(ok.calls.length, 1); const [n, o] = ok.calls[0]; assert.equal(n, 'explore'); assert.equal(o.query, 'what were the boss casts?'); assert.equal(o.instance, 'classic'); assert.equal(o.state, undefined);
+  assert.equal(ok.calls.length, 1); const [n, o] = ok.calls[0]; assert.equal(n, 'explore'); assert.equal(o.query, 'what were the boss casts?'); assert.equal(o.instance, 'forever'); assert.equal(o.state, undefined);
 
   const missing = run(['explore']);
   assert.equal(missing.error.exitCode, 1);
   assert.match(missing.error.message, /required option '-q, --query <text>' not specified/);
-});
-
-test('push dispatches with optional --encounter; bare push works; --yes flag', () => {
-  const ok = run(['push', '--encounter', 'Immerseus', '--yes']);
-  assert.ifError(ok.error);
-  assert.equal(ok.calls.length, 1); const [n, o] = ok.calls[0]; assert.equal(n, 'push'); assert.equal(o.encounter, 'Immerseus'); assert.equal(o.yes, true); assert.equal(o.state, undefined);
-
-  const bare = run(['push']);
-  assert.ifError(bare.error);
-  assert.equal(bare.calls[0][0], 'push');
-  assert.equal(bare.calls[0][1].encounter, undefined);
-  assert.equal(bare.calls[0][1].yes, undefined);
 });
 
 test('unknown command errors with exit 1', () => {
@@ -256,13 +243,13 @@ test('unknown command errors with exit 1', () => {
 test('root help lists every operation subcommand', () => {
   const { handlers } = makeHandlers();
   const help = createProgram(handlers).helpInformation();
-  for (const cmd of ['timeline', 'mappings', 'community', 'generate', 'run', 'review', 'refine', 'explore', 'push']) {
+  for (const cmd of ['timeline', 'mappings', 'community', 'generate', 'run', 'review', 'refine', 'explore']) {
     assert.match(help, new RegExp(`\\b${cmd}\\b`));
   }
 });
 
 // ---------------------------------------------------------------------------
-// Issue #15: Sheet-compliant CSV artifact wiring and validation failures
+// Forever pipeline artifact wiring (committed.json + assignments.tsv)
 // ---------------------------------------------------------------------------
 
 function withStateDir(t: TestContext) {
@@ -276,88 +263,76 @@ function withStateDir(t: TestContext) {
   return dir;
 }
 
-test('generate: writes assignments.csv artifact along with assignments.tsv', async (t) => {
+test('generate: writes committed.json and assignments.tsv using forever_skills.json', async (t) => {
   const dir = withStateDir(t);
   fs.writeFileSync(path.join(dir, 'rolemappings.json'), JSON.stringify({
-    mappings: { PROTPALA1: { name: 'Paladino' }, ALL: {} },
+    mappings: { PROTWARR1: { name: 'Tankwarr' }, ALL: {} },
+  }));
+  fs.writeFileSync(path.join(dir, 'timeline.json'), JSON.stringify({
+    timeline: [
+      { timestamp: 0, type: 'encounter_start', name: 'Encounter Start (Ragnaros)', description: 'Start', damage: 0 },
+      { timestamp: 25000, type: 'cast', name: 'Wrath of Ragnaros', description: 'Knockback', damage: 50000 },
+    ],
   }));
   const validPlan: Assignment[] = [
-    { event: 'Encounter Start (PAR)', occurrence: 1, roleTag: 'ALL', timingOffset: 0, spellName: 'Bloodlust', notes: '', spellId: '2825' },
-    { event: 'Reave', occurrence: 1, roleTag: 'PROTPALA1', timingOffset: -20, spellName: 'Shield Wall', notes: 'tank external', spellId: '871' },
+    { event: 'Encounter Start (Ragnaros)', occurrence: 1, roleTag: 'ALL', timingOffset: 0, spellName: 'Bloodlust', notes: '', spellId: '2825' },
+    { event: 'Wrath of Ragnaros', occurrence: 1, roleTag: 'PROTWARR1', timingOffset: -5, spellName: 'Shield Wall', notes: 'tank cd', spellId: '871' },
   ];
-  setAgentRunner(async () => ({ data: { assignments: [validPlan] } }));
+  let capturedInitialData: any = null;
+  setAgentRunner(async (_handle, _msg, initialData) => {
+    capturedInitialData = initialData;
+    return { data: { assignments: [validPlan] } };
+  });
 
-  await liveHandlers.generate({ state: dir, encounter: 'Paragons of the Klaxxi' });
+  await liveHandlers.generate({ state: dir, encounter: 'Ragnaros' });
 
+  assert.equal(process.exitCode, undefined);
   assert.ok(fs.existsSync(path.join(dir, 'assignments.tsv')), 'assignments.tsv must exist');
-  assert.ok(fs.existsSync(path.join(dir, 'assignments.csv')), 'assignments.csv must exist');
-  const csv = fs.readFileSync(path.join(dir, 'assignments.csv'), 'utf8');
-  assert.match(csv, /"Player","CD #","BOSS HEALTH \/ SPELL"/);
-  assert.match(csv, /"Encounter Start \(PAR\)"/);
-  assert.match(csv, /"Paladino","","Reave"/);
+  assert.ok(fs.existsSync(path.join(dir, 'committed.json')), 'committed.json must exist');
+  assert.equal(capturedInitialData?.skillsData?._meta?.flavor, 'wow:forever', 'must load forever_skills.json');
+  assert.deepEqual(capturedInitialData?.canonicalEvents, ['Encounter Start (Ragnaros)', 'Wrath of Ragnaros']);
+  const tsv = fs.readFileSync(path.join(dir, 'assignments.tsv'), 'utf8');
+  assert.match(tsv, /Tankwarr\t\tWrath of Ragnaros\t1\tPROTWARR1\t-5\tShield Wall/);
 });
 
-test('generate: invalid plan surfaces grouped errors + non-zero exit, does not write CSV', async (t) => {
-  const dir = withStateDir(t);
-  fs.writeFileSync(path.join(dir, 'rolemappings.json'), JSON.stringify({
-    mappings: { PROTPALA1: { name: 'Paladino' } },
-  }));
-  const invalidPlan = [
-    { event: 'Bogus Event', occurrence: 1, roleTag: 'UNKNOWN_TAG', timingOffset: 0, spellName: 'Bloodlust', notes: '', spellId: '2825' },
-  ];
-  setAgentRunner(async () => ({ data: { assignments: [invalidPlan] } }));
-
-  const errs: string[] = [];
-  const origError = console.error;
-  console.error = (...args: unknown[]) => errs.push(args.map(String).join(' '));
-  t.after(() => { console.error = origError; });
-
-  await liveHandlers.generate({ state: dir, encounter: 'Paragons of the Klaxxi' });
-
-  assert.equal(process.exitCode, 1, 'process.exitCode must be set to 1 on validation error');
-  assert.equal(fs.existsSync(path.join(dir, 'assignments.csv')), false, 'assignments.csv must not be written on invalid plan');
-  const logged = errs.join('\n');
-  assert.match(logged, /validation rejected/);
-  assert.match(logged, /Bogus Event/);
-});
-
-test('refine: re-renders from persisted encounter without re-resolving', async (t) => {
+test('refine: preserves persisted encounter and canonicalEvents and updates assignments.tsv', async (t) => {
   const dir = withStateDir(t);
   const initialPlan: Assignment[] = [
-    { event: 'Encounter Start (PAR)', occurrence: 1, roleTag: 'ALL', timingOffset: 0, spellName: 'Bloodlust', notes: '', spellId: '2825' },
+    { event: 'Encounter Start (Ragnaros)', occurrence: 1, roleTag: 'ALL', timingOffset: 0, spellName: 'Bloodlust', notes: '', spellId: '2825' },
   ];
   fs.writeFileSync(path.join(dir, 'committed.json'), JSON.stringify({
     assignments: initialPlan,
-    roleMappings: { ALL: {}, PROTPALA1: { name: 'Paladino' } },
-    encounter: 'Paragons of the Klaxxi',
+    roleMappings: { ALL: {}, PROTWARR1: { name: 'Tankwarr' } },
+    encounter: 'Ragnaros',
+    canonicalEvents: ['Encounter Start (Ragnaros)', 'Wrath of Ragnaros'],
     generatedAt: new Date().toISOString(),
   }));
 
   const refinedPlan: Assignment[] = [
-    { event: 'Encounter Start (PAR)', occurrence: 1, roleTag: 'ALL', timingOffset: 0, spellName: 'Bloodlust', notes: '', spellId: '2825' },
-    { event: 'Reave', occurrence: 1, roleTag: 'PROTPALA1', timingOffset: -10, spellName: 'Shield Wall', notes: '', spellId: '871' },
+    { event: 'Encounter Start (Ragnaros)', occurrence: 1, roleTag: 'ALL', timingOffset: 0, spellName: 'Bloodlust', notes: '', spellId: '2825' },
+    { event: 'Wrath of Ragnaros', occurrence: 1, roleTag: 'PROTWARR1', timingOffset: -5, spellName: 'Shield Wall', notes: '', spellId: '871' },
   ];
   setAgentRunner(async () => ({ data: { assignments: [refinedPlan] } }));
 
-  // Call refine without passing any encounter in opts
-  await liveHandlers.refine({ state: dir, feedback: 'add shield wall' });
+  await liveHandlers.refine({ state: dir, feedback: 'add shield wall on wrath' });
 
-  assert.ok(fs.existsSync(path.join(dir, 'assignments.csv')), 'assignments.csv must be written by refine');
-  const csv = fs.readFileSync(path.join(dir, 'assignments.csv'), 'utf8');
-  assert.match(csv, /"Paladino","","Reave"/);
+  assert.ok(fs.existsSync(path.join(dir, 'assignments.tsv')), 'assignments.tsv must be updated by refine');
+  const tsv = fs.readFileSync(path.join(dir, 'assignments.tsv'), 'utf8');
+  assert.match(tsv, /Tankwarr\t\tWrath of Ragnaros/);
   const committed = JSON.parse(fs.readFileSync(path.join(dir, 'committed.json'), 'utf8'));
-  assert.equal(committed.encounter, 'Paragons of the Klaxxi');
+  assert.equal(committed.encounter, 'Ragnaros');
+  assert.deepEqual(committed.canonicalEvents, ['Encounter Start (Ragnaros)', 'Wrath of Ragnaros']);
 });
 
-test('review: re-renders from persisted encounter without re-resolving from user opts', async (t) => {
+test('review: re-renders assignments.tsv from committed.json and prints to stdout', async (t) => {
   const dir = withStateDir(t);
   const plan: Assignment[] = [
-    { event: 'Encounter Start (PAR)', occurrence: 1, roleTag: 'ALL', timingOffset: 0, spellName: 'Bloodlust', notes: '', spellId: '2825' },
+    { event: 'Encounter Start (Ragnaros)', occurrence: 1, roleTag: 'ALL', timingOffset: 0, spellName: 'Bloodlust', notes: '', spellId: '2825' },
   ];
   fs.writeFileSync(path.join(dir, 'committed.json'), JSON.stringify({
     assignments: plan,
     roleMappings: { ALL: {} },
-    encounter: 'Paragons of the Klaxxi',
+    encounter: 'Ragnaros',
     generatedAt: new Date().toISOString(),
   }));
 
@@ -366,30 +341,16 @@ test('review: re-renders from persisted encounter without re-resolving from user
   console.log = (...args: unknown[]) => stdout.push(args.map(String).join(' '));
   t.after(() => { console.log = origLog; });
 
-  // Pass encounter: 'Immerseus' in opts — review must ignore it and use Paragons from committed.json
-  await liveHandlers.review({ state: dir, encounter: 'Immerseus' });
+  await liveHandlers.review({ state: dir });
 
-  assert.ok(fs.existsSync(path.join(dir, 'assignments.csv')), 'assignments.csv must be written by review');
-  const csv = fs.readFileSync(path.join(dir, 'assignments.csv'), 'utf8');
-  assert.match(csv, /"Encounter Start \(PAR\)"/);
-
+  assert.ok(fs.existsSync(path.join(dir, 'assignments.tsv')), 'assignments.tsv must be written by review');
   const logged = stdout.join('\n');
-  assert.match(logged, /"Player","CD #","BOSS HEALTH \/ SPELL"/, 'review must print CSV to stdout');
-  assert.match(logged, /Player\t\tEvent\tOccurrence/, 'review must keep printing TSV to stdout');
+  assert.match(logged, /Player\t\tEvent\tOccurrence/, 'review must print TSV to stdout');
+  assert.match(logged, /Encounter Start \(Ragnaros\)/);
 });
 
-test('review: surfaces grouped errors + non-zero exit when committed plan is invalid', async (t) => {
+test('review: missing committed assignments sets exitCode 1', async (t) => {
   const dir = withStateDir(t);
-  const invalidPlan = [
-    { event: 'Bogus Event', occurrence: 1, roleTag: 'ALL', timingOffset: 0, spellName: 'Bloodlust', notes: '', spellId: '2825' },
-  ];
-  fs.writeFileSync(path.join(dir, 'committed.json'), JSON.stringify({
-    assignments: invalidPlan,
-    roleMappings: { ALL: {} },
-    encounter: 'Paragons of the Klaxxi',
-    generatedAt: new Date().toISOString(),
-  }));
-
   const errs: string[] = [];
   const origError = console.error;
   console.error = (...args: unknown[]) => errs.push(args.map(String).join(' '));
@@ -397,99 +358,6 @@ test('review: surfaces grouped errors + non-zero exit when committed plan is inv
 
   await liveHandlers.review({ state: dir });
 
-  assert.equal(process.exitCode, 1, 'process.exitCode must be set to 1 on validation error');
-  assert.equal(fs.existsSync(path.join(dir, 'assignments.csv')), false, 'assignments.csv must not be written on invalid plan');
-  const logged = errs.join('\n');
-  assert.match(logged, /validation rejected/);
-  assert.match(logged, /Bogus Event/);
-});
-
-// ---------------------------------------------------------------------------
-// Issue #9: Google Sheets push command and error fallback
-// ---------------------------------------------------------------------------
-
-test('push: missing committed assignments errors with non-zero exit', async (t) => {
-  const dir = withStateDir(t);
-  const errs: string[] = [];
-  const origError = console.error;
-  console.error = (...args: unknown[]) => errs.push(args.map(String).join(' '));
-  t.after(() => { console.error = origError; });
-
-  await liveHandlers.push({ state: dir });
-
   assert.equal(process.exitCode, 1);
   assert.match(errs.join('\n'), /no committed assignments/);
-});
-
-test('push: unconfigured credentials emits loud warning with CSV/TSV unaffected and non-zero exit', async (t) => {
-  const dir = withStateDir(t);
-  const plan: Assignment[] = [
-    { event: 'Encounter Start (PAR)', occurrence: 1, roleTag: 'ALL', timingOffset: 0, spellName: 'Bloodlust', notes: '', spellId: '2825' },
-  ];
-  fs.writeFileSync(path.join(dir, 'committed.json'), JSON.stringify({
-    assignments: plan,
-    roleMappings: { ALL: {} },
-    encounter: 'Paragons of the Klaxxi',
-    generatedAt: new Date().toISOString(),
-  }));
-
-  const errs: string[] = [];
-  const origError = console.error;
-  console.error = (...args: unknown[]) => errs.push(args.map(String).join(' '));
-  t.after(() => { console.error = origError; });
-
-  // Clear google env vars temporarily
-  const origId = process.env.GOOGLE_SHEET_ID;
-  delete process.env.GOOGLE_SHEET_ID;
-  t.after(() => { if (origId) process.env.GOOGLE_SHEET_ID = origId; });
-
-  await liveHandlers.push({ state: dir, yes: true });
-
-  assert.equal(process.exitCode, 1);
-  const logged = errs.join('\n');
-  assert.match(logged, /missing\/unset Google OAuth creds/);
-  assert.match(logged, /your CSV\/TSV artifact is unaffected/);
-});
-
-test('push: invalid plan surfaces grouped errors without attempting push', async (t) => {
-  const dir = withStateDir(t);
-  const invalidPlan = [
-    { event: 'Off Vocabulary Ability', occurrence: 1, roleTag: 'ALL', timingOffset: 0, spellName: 'Bloodlust', notes: '', spellId: '2825' },
-  ];
-  fs.writeFileSync(path.join(dir, 'committed.json'), JSON.stringify({
-    assignments: invalidPlan,
-    roleMappings: { ALL: {} },
-    encounter: 'Paragons of the Klaxxi',
-    generatedAt: new Date().toISOString(),
-  }));
-
-  const errs: string[] = [];
-  const origError = console.error;
-  console.error = (...args: unknown[]) => errs.push(args.map(String).join(' '));
-  t.after(() => { console.error = origError; });
-
-  // Fake creds present so validation check runs
-  const prevEnv = {
-    GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
-    GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
-    GOOGLE_REFRESH_TOKEN: process.env.GOOGLE_REFRESH_TOKEN,
-    GOOGLE_SHEET_ID: process.env.GOOGLE_SHEET_ID,
-  };
-  process.env.GOOGLE_CLIENT_ID = 'test-client-id';
-  process.env.GOOGLE_CLIENT_SECRET = 'test-secret';
-  process.env.GOOGLE_REFRESH_TOKEN = 'test-refresh';
-  process.env.GOOGLE_SHEET_ID = 'test-sheet-id';
-  t.after(() => {
-    for (const [k, v] of Object.entries(prevEnv)) {
-      if (v !== undefined) process.env[k] = v;
-      else delete process.env[k];
-    }
-  });
-
-  await liveHandlers.push({ state: dir, yes: true });
-
-  assert.equal(process.exitCode, 1);
-  const logged = errs.join('\n');
-  assert.match(logged, /validation rejected the assignments/);
-  assert.match(logged, /Off Vocabulary Ability/);
 });

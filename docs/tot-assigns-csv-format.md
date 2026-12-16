@@ -1,4 +1,6 @@
-# Siege of Orgrimmar — SOO-Assigns-Import export grid format (reference)
+# [RETIRED] Siege of Orgrimmar — SOO-Assigns-Import export grid format (reference)
+
+> **Status: RETIRED (2026-12-16, #72 / T6).** Historical MoP / Siege of Orgrimmar export grid and WeakAura import-box documentation. `src/serializer/*` and the `SOO-Assigns-Import` path were removed in the WoW Forever-only baseline (replaced by the live-follow sheet under #47).
 
 > Context for what the assignment agents (`AssignmentGenerator` / `AssignmentRefiner`) and serializer
 > (`renderSooAssigns` / `renderCountRows`) emit and validate.
