@@ -26,6 +26,7 @@ import { ARTIFACTS, artifactPath } from '../state.ts';
 import { discoverReports, isDungeonFight, isDungeonZone } from './discovery.ts';
 import type { DiscoverySelection } from './discovery.ts';
 import { extractFight } from './extract.ts';
+import { TalentTreeSpecClassifier } from './talent-tree.ts';
 import {
   appendSnapshots,
   buildSnapshotsFromExtraction,
@@ -298,8 +299,9 @@ export async function runExtractionFromDiscovery(
   }
 
   // Extract kills before wipes so kill-fight report.rankings populate class/spec
-  // before wipe fights on the same night are written to the append-only store.
+  // and calibrate the shared talentTree classifier before wipe fights are written.
   const executionTargets = [...targets].sort((a, b) => Number(b.isKill) - Number(a.isKill));
+  const sharedTalentClassifier = new TalentTreeSpecClassifier();
 
   for (let i = 0; i < executionTargets.length; i++) {
     const target = executionTargets[i];
@@ -350,6 +352,7 @@ export async function runExtractionFromDiscovery(
       useCache,
       includeRankings,
       includeBracketParses,
+      talentTreeClassifier: sharedTalentClassifier,
     });
 
     // Harvest & backfill per-night raider class/spec/role so wipes inherit kill rankings.

@@ -162,6 +162,8 @@ export interface RaiderScorecard {
   ilvlAvgParse: number | null;
   parseTarget: number;
   parseDisplay: string;
+  /** True when the raider was absent from WCL rankings on evaluated kill(s) (T17). */
+  unranked: boolean;
   deaths: number;
   topFix: string;
 }
@@ -668,7 +670,11 @@ export function scoreSnapshots(
       ? Number((bracketParses.reduce((sum, p) => sum + p, 0) / bracketParses.length).toFixed(1))
       : null;
 
-    let parseDisplay = '—';
+    const hasUnrankedKill = raiderSnaps.some(
+      s => s.kill && (s.rawFlags.includes('UNRANKED_PLAYER') || s.derived.rawFlags.includes('UNRANKED_PLAYER')),
+    );
+    const unranked = ilvlAvgParse === null && hasUnrankedKill;
+    let parseDisplay = unranked ? '— (unranked)' : '—';
     if (ilvlAvgParse !== null) {
       const delta = Number((ilvlAvgParse - parseTarget).toFixed(1));
       const sign = delta >= 0 ? `+${delta}` : `${delta}`;
@@ -816,6 +822,7 @@ export function scoreSnapshots(
       ilvlAvgParse,
       parseTarget,
       parseDisplay,
+      unranked,
       deaths: totalDeaths,
       topFix,
     });
