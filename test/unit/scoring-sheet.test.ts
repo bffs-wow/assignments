@@ -286,18 +286,18 @@ test('scoreSnapshots: enforces G3 preparedness (tank flask HARD, non-tank flask 
     sokr.hardFlags.map(p => p.flagId),
     ['TANK_MISSING_FLASK', 'MISSING_CORE_ENCHANT', 'MISSING_CORE_ENCHANT', 'MISSING_WEAPON_BUFF'],
   );
-  assert.ok(sokr.hardFlags.some(p => p.issue === 'No chest enchant'), 'missing chest must be flagged');
-  assert.ok(sokr.hardFlags.some(p => p.issue === 'No neck enchant'), 'missing Forever neck must be flagged');
+  assert.ok(sokr.hardFlags.some(p => p.issue === 'Chest enchant 0% (0/1 pull)'), 'missing chest must be flagged');
+  assert.ok(sokr.hardFlags.some(p => p.issue === 'Neck enchant 0% (0/1 pull)'), 'missing Forever neck must be flagged');
   assert.ok(!sokr.hardFlags.some(p => /head|shoulder|waist|finger/i.test(p.issue)), 'exempt/never-flag slots must not be flagged');
   assert.equal(sokr.softPoints.length, 0);
   assert.equal(sokr.attendanceDisplay, '100% (4/4)');
-  assert.match(sokr.topFix, /^\[HARD\] No flask \(tank\)/);
+  assert.match(sokr.topFix, /^\[HARD\] Flask 0% \(0\/1 pull\)/);
 
   const mage = report.raiders[1];
   assert.ok(!mage.hardFlags.some(p => p.flagId === 'TANK_MISSING_FLASK'), 'non-tank missing flask must NOT flag');
   assert.ok(!mage.hardFlags.some(p => p.flagId === 'MISSING_CORE_ENCHANT'), 'unrecognized enchant ID must incur 0 penalty');
   assert.deepStrictEqual(mage.hardFlags.map(p => p.flagId), ['MISSING_FOOD', 'MISSING_ELIXIR']);
-  assert.equal(mage.hardFlags[0].issue, 'No food buff (XP boost only)');
+  assert.equal(mage.hardFlags[0].issue, 'Food 0% (0/1 pull) — XP boost only');
   assert.deepStrictEqual(mage.softPoints.map(p => p.flagId), ['MECHANICS_DEATHS_OR_AVOIDABLE', 'BELOW_ILVL_PARSE_TARGET']);
   assert.equal(mage.parseDisplay, '34% (-16 vs 50%)');
   assert.equal(mage.deaths, 1);

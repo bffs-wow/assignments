@@ -253,12 +253,13 @@ export function buildSummaryLayout(
   sectionHeaderRows.push(rows.length);
   rows.push(['Severity Legend', 'Meaning', '', '', '', '']);
 
+  const hardBelow = report.preparednessCoverageThresholds?.hardBelowPct ?? 50;
   const legHard = rows.length;
-  rows.push(['HARD', 'Objective preparedness violation (missing required core enchant, missing minimum consumables, or tank missing flask). Fix before next raid.', '', '', '', '']);
+  rows.push(['HARD', `Objective preparedness violation (< ${hardBelow}% pull coverage: enchants, tank flask, or minimum consumables). Fix before next raid.`, '', '', '', '']);
   severityCells.push({ row: legHard, col: 0, severity: 'HARD' });
 
   const legSoft = rows.length;
-  rows.push(['SOFT', 'Actionable improvement point (ilvl-bracket parse below target, deaths, or avoidable mechanics). Focus area for progression.', '', '', '', '']);
+  rows.push(['SOFT', `Actionable improvement point (partial preparedness ${hardBelow}–99%, ilvl-bracket parse below target, deaths, or avoidable mechanics). Focus area for progression.`, '', '', '', '']);
   severityCells.push({ row: legSoft, col: 0, severity: 'SOFT' });
 
   const legRev = rows.length;
@@ -655,7 +656,8 @@ export function buildDarkModeFormatRequests(input: DarkModeBatchInput): Array<Re
       ),
     );
 
-    // Col C: Preparedness flags (HARD coral vs OK green)
+    // Col C: Preparedness flags (HARD coral, partial SOFT amber, clean OK green)
+    const hasSoftPrep = raider.softPoints.some(p => p.category === 'Preparedness');
     if (raider.hardFlags.length > 0) {
       reqs.push(
         repeatCellReq(
@@ -663,6 +665,17 @@ export function buildDarkModeFormatRequests(input: DarkModeBatchInput): Array<Re
           {
             backgroundColor: DARK_THEME.hardBg,
             textFormat: { ...baseFont, bold: true, foregroundColor: DARK_THEME.hardText },
+          },
+          'userEnteredFormat(backgroundColor,textFormat)',
+        ),
+      );
+    } else if (hasSoftPrep) {
+      reqs.push(
+        repeatCellReq(
+          gridRange(rosterTab.sheetId, rowIdx, rowIdx + 1, 2, 3),
+          {
+            backgroundColor: DARK_THEME.softBg,
+            textFormat: { ...baseFont, bold: true, foregroundColor: DARK_THEME.softText },
           },
           'userEnteredFormat(backgroundColor,textFormat)',
         ),
