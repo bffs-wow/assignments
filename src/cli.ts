@@ -176,7 +176,7 @@ export function createProgram(handlers: Handlers): Command {
 
   const raiders = program
     .command('raiders')
-    .description('Manage known raiders in raiders.json used for WCL report discovery');
+    .description('Manage known raiders in raiders.json used for WCL report discovery and eligibility');
 
   raiders
     .command('list')
@@ -186,8 +186,8 @@ export function createProgram(handlers: Handlers): Command {
 
   raiders
     .command('add')
-    .description('Add or update a known raider in raiders.json')
-    .requiredOption('--id <id>', 'Warcraft Logs character id', parsePositiveInt)
+    .description('Add or update a known raider in raiders.json (omit --id for name-only eligibility)')
+    .option('--id <id>', 'Warcraft Logs character id (optional; omit for name-only eligibility)', parsePositiveInt)
     .requiredOption('--name <name>', 'Character name')
     .option('--class <className>', 'Character class (optional)')
     .option('--spec <spec>', 'Character spec (optional)')

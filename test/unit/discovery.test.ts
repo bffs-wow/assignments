@@ -27,7 +27,9 @@ import {
   addRaider,
   listRaiders,
   loadRaiders,
+  normalizeRaider,
 } from '../../src/performance/raiders.ts';
+import { handlers as liveHandlers } from '../../src/index.ts';
 import {
   buildDiscoverySelection,
   computeCompleteness,
@@ -196,28 +198,31 @@ function makeSampleFixtures(): Record<string, RawReportSummary> {
 // Tests
 // ---------------------------------------------------------------------------
 
-test('raiders store: seeds BFFs T7 defaults, persists raiders.json, and upserts deterministically', (t) => {
+test('raiders store: seeds BFFs defaults (including name-only Ragorog Deathweaver), persists raiders.json, and upserts deterministically', (t) => {
   const dir = makeTempDir(t);
   const seeded = listRaiders(dir);
 
-  assert.equal(seeded.length, 3);
+  assert.equal(seeded.length, 4);
   assert.deepStrictEqual(
-    seeded.map(r => r.id),
+    seeded.filter(r => r.id !== undefined).map(r => r.id),
     [113511284, 113627379, 114351226],
     'must seed Miyo Xd, Thunder Mage, and Apple Pi sorted by id',
   );
   assert.equal(seeded.find(r => r.id === 114351226)?.name, 'Apple Pi');
+  const rag = seeded.find(r => r.name === 'Ragorog Deathweaver');
+  assert.ok(rag, 'must seed name-only Ragorog Deathweaver');
+  assert.equal(rag?.id, undefined);
   assert.ok(fs.existsSync(artifactPath(dir, ARTIFACTS.raiders)), 'raiders.json must be written to stateDir');
 
-  // Add a new raider
+  // Add a new ID-backed raider
   const res1 = addRaider(dir, { id: 115000001, name: 'Sokr Brownmane', className: 'Warrior', spec: 'Protection' });
   assert.equal(res1.added, true);
-  assert.equal(res1.raiders.length, 4);
+  assert.equal(res1.raiders.length, 5);
 
   // Update existing raider (Miyo Xd) with class/spec
   const res2 = addRaider(dir, { id: 113511284, name: 'Miyo Xd', className: 'Rogue', spec: 'Combat' });
   assert.equal(res2.added, false);
-  assert.equal(res2.raiders.length, 4);
+  assert.equal(res2.raiders.length, 5);
 
   const reloaded = loadRaiders(dir);
   assert.equal(reloaded.find(r => r.id === 113511284)?.className, 'Rogue');
@@ -227,6 +232,139 @@ test('raiders store: seeds BFFs T7 defaults, persists raiders.json, and upserts 
   // Validation
   assert.throws(() => addRaider(dir, { id: -5, name: 'Bad' }), /positive integer/);
   assert.throws(() => addRaider(dir, { id: 123, name: '   ' }), /non-empty/);
+  assert.throws(() => addRaider(dir, { name: '   ' }), /non-empty/);
+});
+
+test('T20: name-only known raiders normalize, persist without id, upsert cleanly, and upgrade when id is later supplied', (t) => {
+  const dir = makeTempDir(t, 't20-raiders-');
+
+  // normalizeRaider accepts name-only entries and omits id key
+  const norm = normalizeRaider({ name: '  Ragorog Deathweaver  ', className: 'Hunter' });
+  assert.deepStrictEqual(norm, { name: 'Ragorog Deathweaver', className: 'Hunter' });
+  assert.equal('id' in norm, false);
+
+  // Add a brand-new name-only raider
+  const add1 = addRaider(dir, { name: 'Guild Alt', className: 'Priest' });
+  assert.equal(add1.added, true);
+  assert.equal(add1.raider.id, undefined);
+  assert.equal(add1.raider.name, 'Guild Alt');
+
+  // Persisted JSON omits id on name-only entries and reloads cleanly
+  const raw = JSON.parse(fs.readFileSync(artifactPath(dir, ARTIFACTS.raiders), 'utf8'));
+  const rawAlt = raw.raiders.find((r: any) => r.name === 'Guild Alt');
+  assert.ok(rawAlt);
+  assert.equal('id' in rawAlt, false);
+  const loaded = loadRaiders(dir);
+  assert.equal(loaded.find(r => r.name === 'Guild Alt')?.id, undefined);
+
+  // Upserting same name-only raider (case-insensitive) updates metadata without duplicating
+  const countBefore = loaded.length;
+  const upd1 = addRaider(dir, { name: 'guild alt', spec: 'Holy' });
+  assert.equal(upd1.added, false);
+  assert.equal(upd1.raiders.length, countBefore);
+  assert.equal(upd1.raider.className, 'Priest');
+  assert.equal(upd1.raider.spec, 'Holy');
+
+  // Upgrading a name-only raider once their WCL character id becomes known
+  const upgrade = addRaider(dir, { id: 119000001, name: 'Guild Alt' });
+  assert.equal(upgrade.added, false);
+  assert.equal(upgrade.raiders.length, countBefore);
+  assert.equal(upgrade.raider.id, 119000001);
+  assert.equal(upgrade.raider.className, 'Priest');
+  assert.equal(upgrade.raider.spec, 'Holy');
+
+  // Updating an ID-backed raider without passing --id preserves its existing id
+  const preserveId = addRaider(dir, { name: 'Apple Pi', spec: 'Protection' });
+  assert.equal(preserveId.added, false);
+  assert.equal(preserveId.raider.id, 114351226);
+  assert.equal(preserveId.raider.spec, 'Protection');
+});
+
+test('T20: discoverReports skips WCL polling for name-only raiders while keeping them in seedRaiders and eligibleRaiders', async (t) => {
+  const stateDir = makeTempDir(t, 't20-disc-');
+  const cacheDir = makeTempDir(t, 't20-cache-');
+  const f = makeSampleFixtures();
+
+  const polledIds: number[] = [];
+  const mockFetch: typeof fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.endsWith('/oauth/token')) {
+      return jsonResponse({ access_token: 'mock-tok', token_type: 'Bearer', expires_in: 3600 });
+    }
+    const body = JSON.parse(String(init?.body ?? '{}'));
+    const query = String(body.query ?? '');
+    const vars = (body.variables ?? {}) as Record<string, unknown>;
+
+    if (query.includes('CharacterRecentReports')) {
+      polledIds.push(Number(vars.id));
+      return jsonResponse({
+        data: {
+          characterData: {
+            character: {
+              id: Number(vars.id),
+              name: 'Apple Pi',
+              recentReports: {
+                data: [{
+                  code: 'mjWkZ4rXxyM6FBdK',
+                  title: f.mjWkZ4rXxyM6FBdK.title,
+                  startTime: f.mjWkZ4rXxyM6FBdK.startTime,
+                  endTime: f.mjWkZ4rXxyM6FBdK.endTime,
+                  zone: f.mjWkZ4rXxyM6FBdK.zone,
+                  guild: f.mjWkZ4rXxyM6FBdK.guild,
+                  owner: f.mjWkZ4rXxyM6FBdK.owner,
+                }],
+              },
+            },
+          },
+          rateLimitData: {
+            pointsSpentThisHour: 1.4,
+            limitPerHour: 1000,
+            pointsResetIn: 3500,
+            databasePointsSpentThisHour: 1,
+            databaseLimitPerHour: 250,
+          },
+        },
+      });
+    }
+    if (query.includes('ReportDiscoverySummary')) {
+      return jsonResponse({
+        data: {
+          reportData: { report: f[String(vars.code)] ?? null },
+          rateLimitData: {
+            pointsSpentThisHour: 2.5,
+            limitPerHour: 1000,
+            pointsResetIn: 3500,
+            databasePointsSpentThisHour: 1,
+            databaseLimitPerHour: 250,
+          },
+        },
+      });
+    }
+    throw new Error(`unexpected query: ${query}`);
+  };
+
+  const wcl = new WCLService('id', 'secret', { instance: 'forever', cacheDir, fetch: mockFetch });
+  const sel = await discoverReports(wcl, {
+    stateDir,
+    raiders: [
+      { id: 114351226, name: 'Apple Pi', className: 'Paladin' },
+      { name: 'Ragorog Deathweaver', className: 'Hunter' },
+    ],
+    useCache: false,
+  });
+
+  // Only Apple Pi (with numeric id) is polled on WCL
+  assert.deepStrictEqual(polledIds, [114351226]);
+  // Both raiders are recorded in seedRaiders and eligibleRaiders
+  assert.deepStrictEqual(sel.seedRaiders.map(r => r.name), ['Apple Pi', 'Ragorog Deathweaver']);
+  const ragElig = sel.eligibleRaiders.find(e => e.name === 'Ragorog Deathweaver');
+  assert.deepStrictEqual(ragElig, { id: null, name: 'Ragorog Deathweaver', source: 'seed' });
+
+  // Name-only-only raiders list fails loudly in union mode (cannot poll WCL without an id)
+  await assert.rejects(
+    () => discoverReports(wcl, { stateDir, raiders: [{ name: 'Ragorog Deathweaver' }], useCache: false }),
+    /no known raiders with a WCL character id/,
+  );
 });
 
 test('toRaidNight keeps a midnight-crossing raid night in one date bucket', () => {
@@ -555,8 +693,40 @@ test('CLI dispatches discover, raiders list, and raiders add with validated opti
   assert.equal(calls[2][1].class, 'Paladin');
   assert.equal(calls[2][1].spec, 'Protection');
 
+  // T20: raiders add --name without --id (name-only)
+  makeProg().parse(['raiders', 'add', '--name', 'Ragorog Deathweaver', '--class', 'Hunter', '--spec', 'Marksmanship'], { from: 'user' });
+  assert.equal(calls[3][0], 'raidersAdd');
+  assert.equal(calls[3][1].id, undefined);
+  assert.equal(calls[3][1].name, 'Ragorog Deathweaver');
+  assert.equal(calls[3][1].class, 'Hunter');
+  assert.equal(calls[3][1].spec, 'Marksmanship');
+
   assert.throws(
     () => makeProg().parse(['raiders', 'add', '--id', 'not-an-int', '--name', 'Bad'], { from: 'user' }),
     /must be an integer/,
   );
+});
+
+test('T20: live CLI handlers raidersAdd (without --id) and raidersList persist and display name-only raiders cleanly', async (t) => {
+  const dir = makeTempDir(t, 't20-cli-live-');
+  const prevExit = process.exitCode;
+  process.exitCode = undefined;
+
+  const logs: string[] = [];
+  const origLog = console.log;
+  console.log = (...args: unknown[]) => { logs.push(args.map(String).join(' ')); };
+  try {
+    await liveHandlers.raidersAdd({ state: dir, name: 'Shadow Guildie', class: 'Priest', spec: 'Shadow' });
+    await liveHandlers.raidersList({ state: dir });
+  } finally {
+    console.log = origLog;
+  }
+  assert.notEqual(process.exitCode, 1);
+  process.exitCode = prevExit;
+
+  assert.ok(logs.some(l => /Added raider Shadow Guildie \(name-only\)/.test(l)), 'raidersAdd must log name-only label');
+  assert.ok(logs.some(l => /\(name-only\)\s+Shadow Guildie \(Priest\/Shadow\)/.test(l)), 'raidersList must display name-only entries cleanly');
+  assert.ok(logs.some(l => /\(name-only\)\s+Ragorog Deathweaver \(Hunter\)/.test(l)), 'raidersList must display seeded Ragorog Deathweaver');
+  const loaded = loadRaiders(dir);
+  assert.equal(loaded.find(r => r.name === 'Shadow Guildie')?.id, undefined);
 });

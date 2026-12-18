@@ -34,7 +34,7 @@
 import type WCLService from '../services/wcl.ts';
 import type { RateLimit, WCLInstance } from '../services/wcl.ts';
 import { ARTIFACTS, saveJson } from '../state.ts';
-import { loadRaiders } from './raiders.ts';
+import { loadRaiders, sortRaiders } from './raiders.ts';
 import type { KnownRaider } from './raiders.ts';
 
 // ---------------------------------------------------------------------------
@@ -533,7 +533,7 @@ export function buildDiscoverySelection(
     }
   };
   for (const r of options.seedRaiders ?? []) {
-    registerEligible(r.id, r.name, 'seed');
+    registerEligible(r.id ?? null, r.name, 'seed');
   }
 
   // Key: `${night}::${encounterID}`
@@ -761,7 +761,7 @@ export function buildDiscoverySelection(
     ...(options.night ? { nightFilter: options.night } : {}),
     includeDungeons,
     guildId: guildIdFilter,
-    seedRaiders: [...(options.seedRaiders ?? [])].sort((a, b) => a.id - b.id),
+    seedRaiders: sortRaiders(options.seedRaiders ?? []),
     eligibleRaiders,
     excludedDungeonReports: [...excludedDungeonSet].sort(compareAscii),
     discoveredReportCodes: includedCodes.sort(compareAscii),
@@ -819,20 +819,24 @@ export async function discoverReports(
     if (!code) throw new Error('--report code must be non-empty');
     reportCodes.add(code);
     if (options.raiders) {
-      seedRaiders = [...options.raiders].sort((a, b) => a.id - b.id);
+      seedRaiders = sortRaiders(options.raiders);
     } else if (options.stateDir) {
       seedRaiders = loadRaiders(options.stateDir, { persistSeed: false });
     }
   } else {
     seedRaiders = options.raiders
-      ? [...options.raiders].sort((a, b) => a.id - b.id)
+      ? sortRaiders(options.raiders)
       : (options.stateDir ? loadRaiders(options.stateDir, { persistSeed: true }) : []);
 
-    if (seedRaiders.length === 0) {
-      throw new Error('no known raiders configured — add a raider with `raiders add` or pass `--report <code>`');
+    const pollableRaiders = seedRaiders.filter(
+      (r): r is KnownRaider & { id: number } => typeof r.id === 'number' && Number.isInteger(r.id) && r.id > 0,
+    );
+
+    if (pollableRaiders.length === 0) {
+      throw new Error('no known raiders with a WCL character id configured — add one with `raiders add --id <id> --name <name>` or pass `--report <code>`');
     }
 
-    for (const raider of seedRaiders) {
+    for (const raider of pollableRaiders) {
       const data = await wcl.executeQuery(
         CHARACTER_RECENT_REPORTS_QUERY,
         { id: raider.id, limit: recentLimit },

@@ -5,9 +5,13 @@
  * discovery polls `characterData.character(id).recentReports` across a curated
  * set of high-attendance raiders spanning all guild splits.
  *
+ * Entries may also omit `id` (name-only known raiders, T20 / Issue #101) when
+ * a guild member's WCL character ID is unknown (e.g., personal-log-only player
+ * absent from WCL character lookups). Name-only entries are skipped during WCL
+ * `character.recentReports` polling but included in guild raider eligibility.
+ *
  * If `<stateDir>/raiders.json` does not exist yet, it is seeded from the
- * canonical T7 BFFs seed list (`src/data/raiders.json`: Apple Pi 114351226,
- * Miyo Xd 113511284, Thunder Mage 113627379).
+ * canonical BFFs seed list (`src/data/raiders.json`).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,7 +19,8 @@ import path from 'node:path';
 import { ARTIFACTS, artifactPath, saveJson } from '../state.ts';
 
 export interface KnownRaider {
-  id: number;
+  /** Optional Warcraft Logs character id (omit for name-only eligibility entries). */
+  id?: number;
   name: string;
   className?: string;
   spec?: string;
@@ -25,22 +30,31 @@ export interface RaidersFile {
   raiders: KnownRaider[];
 }
 
-/** Fallback seed raiders from T7 (used if src/data/raiders.json is absent). */
+/** Fallback seed raiders (used if src/data/raiders.json is absent). */
 export const DEFAULT_SEED_RAIDERS: readonly KnownRaider[] = [
   { id: 113511284, name: 'Miyo Xd' },
   { id: 113627379, name: 'Thunder Mage', className: 'Mage' },
   { id: 114351226, name: 'Apple Pi', className: 'Paladin' },
+  { name: 'Ragorog Deathweaver', className: 'Hunter' },
 ];
 
-function normalizeRaider(r: KnownRaider): KnownRaider {
-  if (!Number.isInteger(r.id) || r.id <= 0) {
-    throw new Error(`raider id must be a positive integer (got ${r.id})`);
+function normalizeNameKey(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+export function normalizeRaider(r: KnownRaider): KnownRaider {
+  let validId: number | undefined;
+  if (r.id !== undefined && r.id !== null) {
+    if (!Number.isInteger(r.id) || r.id <= 0) {
+      throw new Error(`raider id must be a positive integer (got ${r.id})`);
+    }
+    validId = r.id;
   }
   const name = String(r.name ?? '').trim();
   if (!name) {
-    throw new Error(`raider name must be non-empty (id ${r.id})`);
+    throw new Error(`raider name must be non-empty${validId !== undefined ? ` (id ${validId})` : ''}`);
   }
-  const out: KnownRaider = { id: r.id, name };
+  const out: KnownRaider = validId !== undefined ? { id: validId, name } : { name };
   const cls = r.className?.trim();
   const spec = r.spec?.trim();
   if (cls) out.className = cls;
@@ -48,8 +62,22 @@ function normalizeRaider(r: KnownRaider): KnownRaider {
   return out;
 }
 
-function sortRaiders(raiders: KnownRaider[]): KnownRaider[] {
-  return [...raiders].sort((a, b) => a.id - b.id);
+/**
+ * Deterministic ordering for known raiders:
+ *   1. ID-backed raiders ascending by numeric character `id`
+ *   2. Name-only raiders (no `id`) ascending by case-insensitive `name`
+ */
+export function sortRaiders(raiders: readonly KnownRaider[]): KnownRaider[] {
+  return [...raiders].sort((a, b) => {
+    const aHasId = typeof a.id === 'number';
+    const bHasId = typeof b.id === 'number';
+    if (aHasId && bHasId) return a.id! - b.id!;
+    if (aHasId !== bHasId) return aHasId ? -1 : 1;
+    const aKey = a.name.toLowerCase();
+    const bKey = b.name.toLowerCase();
+    if (aKey !== bKey) return aKey < bKey ? -1 : 1;
+    return a.name < b.name ? -1 : (a.name > b.name ? 1 : 0);
+  });
 }
 
 /** Read the bundled seed raiders from `src/data/raiders.json` (with fallback). */
@@ -92,8 +120,15 @@ export function listRaiders(stateDir: string): KnownRaider[] {
 }
 
 /**
- * Add or update a known raider in `<stateDir>/raiders.json` by character id.
- * Preserves deterministic ascending-by-id ordering.
+ * Add or update a known raider in `<stateDir>/raiders.json`.
+ *
+ * Matching rules:
+ *   - With `id`: matches an existing entry by `id`, or upgrades an existing
+ *     name-only entry with the same case-insensitive `name`.
+ *   - Without `id` (name-only): matches an existing entry by case-insensitive
+ *     `name`, preserving any existing `id` if one was already recorded.
+ *
+ * Preserves deterministic ordering (ID-backed ascending, then name-only A-Z).
  */
 export function addRaider(
   stateDir: string,
@@ -101,17 +136,33 @@ export function addRaider(
 ): { added: boolean; raider: KnownRaider; raiders: KnownRaider[] } {
   const raider = normalizeRaider(input);
   const existing = loadRaiders(stateDir);
-  const byId = new Map<number, KnownRaider>(existing.map(r => [r.id, r]));
-  const added = !byId.has(raider.id);
-  const prev = byId.get(raider.id);
+  const nameKey = normalizeNameKey(raider.name);
+
+  let matchIdx = -1;
+  if (raider.id !== undefined) {
+    matchIdx = existing.findIndex(r => r.id === raider.id);
+    if (matchIdx === -1) {
+      matchIdx = existing.findIndex(r => r.id === undefined && normalizeNameKey(r.name) === nameKey);
+    }
+  } else {
+    matchIdx = existing.findIndex(r => normalizeNameKey(r.name) === nameKey);
+  }
+
+  const added = matchIdx === -1;
+  const prev = added ? undefined : existing[matchIdx];
+  const mergedId = raider.id ?? prev?.id;
   const merged: KnownRaider = {
-    id: raider.id,
+    ...(mergedId !== undefined ? { id: mergedId } : {}),
     name: raider.name,
     ...(raider.className ?? prev?.className ? { className: raider.className ?? prev?.className } : {}),
     ...(raider.spec ?? prev?.spec ? { spec: raider.spec ?? prev?.spec } : {}),
   };
-  byId.set(raider.id, merged);
-  const raiders = sortRaiders([...byId.values()]);
+
+  const next = [...existing];
+  if (added) next.push(merged);
+  else next[matchIdx] = merged;
+
+  const raiders = sortRaiders(next);
   saveJson(stateDir, ARTIFACTS.raiders, { raiders });
   return { added, raider: merged, raiders };
 }
