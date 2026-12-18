@@ -591,6 +591,44 @@ test('T16: buildEligibilityFromState returns null without discovery.json and uni
   assert.equal(optInCfg?.excludeIneligible, false);
 });
 
+test('T20: name-only raiders in raiders.json (e.g. Ragorog Deathweaver) pass T16 eligibility and are scored on personal-log splits', (t) => {
+  const dir = makeTempDir(t, 't20-elig-');
+
+  // Discovery only saw Apple Pi in a guild-tagged report; Ragorog only appears in a personal log with characterId=null
+  saveJson(dir, ARTIFACTS.discovery, {
+    version: 1,
+    eligibleRaiders: [
+      { id: 114351226, name: 'Apple Pi', source: 'guild-report' },
+    ],
+  });
+  addRaider(dir, { name: 'Ragorog Deathweaver', className: 'Hunter', spec: 'Marksmanship' });
+
+  const eligibility = buildEligibilityFromState(dir);
+  assert.ok(eligibility);
+  assert.ok(new Set(eligibility.eligibleNames).has('ragorog deathweaver'));
+  assert.ok(new Set(eligibility.eligibleNames).has('apple pi'));
+  assert.ok(![...(eligibility.eligibleCharacterIds ?? [])].some(id => !Number.isFinite(id)));
+
+  const snaps = [
+    makeSnapshot({ name: 'Apple Pi', characterId: 114351226, className: 'Paladin', specName: 'Protection', reportCode: 'GuildRep1' }),
+    makeSnapshot({ name: 'Ragorog Deathweaver', characterId: null, className: 'Hunter', specName: 'Marksmanship', reportCode: 'PersonalRep1' }),
+    makeSnapshot({ name: 'Silly Sal', characterId: 9001, className: 'Mage', specName: 'Fire', reportCode: 'PersonalRep1' }),
+  ];
+
+  const report = scoreSnapshots(snaps, { now: '2026-12-18', eligibility });
+  assert.deepStrictEqual(
+    report.raiders.map(r => r.raiderName).sort(),
+    ['Apple Pi', 'Ragorog Deathweaver'],
+    'name-only known raider Ragorog Deathweaver must be included alongside guild raiders',
+  );
+  assert.equal(report.raiders.find(r => r.raiderName === 'Ragorog Deathweaver')?.eligible, true);
+  assert.deepStrictEqual(
+    report.excludedPugs.map(p => p.raiderName),
+    ['Silly Sal'],
+    'non-guild personal-log pug must still be excluded',
+  );
+});
+
 // ---------------------------------------------------------------------------
 // 7. CLI flag parsing for T16 options
 // ---------------------------------------------------------------------------
