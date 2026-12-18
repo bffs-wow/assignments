@@ -66,10 +66,15 @@
     "parseTargetPercentile": 50,
     "description": "WCL ilvl-normalized parse compared against ~50th percentile in the raider's ilvl-average bracket; below target produces a fixable improvement point."
   },
+  "preparednessCoverage": {
+    "hardBelowPct": 50,
+    "cleanAtPct": 100,
+    "description": "Pull-coverage severity tiers (T19): HARD when coverage < 50% (failed standard most pulls), SOFT when 50% <= coverage < 100% (partial coverage), clean at 100%."
+  },
   "dimensions": {
     "preparedness": {
       "enforcement": "hard_flag",
-      "description": "Hard flags for missing required core-slot enchant, tank missing flask, or missing minimum consumables (food, elixir, weapon buff where applicable)."
+      "description": "Pull-coverage preparedness checks for required core-slot enchants, tank flask, and minimum consumables (food, elixir, weapon buff where applicable): HARD below 50% coverage, SOFT for partial coverage (50-99%), clean at 100%."
     },
     "performance": {
       "enforcement": "fixable_point",

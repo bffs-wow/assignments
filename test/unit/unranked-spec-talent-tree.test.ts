@@ -511,7 +511,7 @@ test('T17: extractFight resolves unranked Ragorog -> Hunter / Marksmanship via t
   const ragRow = rosterRows.find(row => row[0] === 'Ragorog Deathweaver');
   assert.ok(ragRow);
   assert.equal(ragRow[1], 'Hunter / Marksmanship');
-  assert.equal(ragRow[4], '— (unranked)');
+  assert.equal(ragRow[3], '— (unranked)');
 });
 
 test('T17: extractFight recovers bracketPercent and characterId when by-name encounterRankings(byBracket:true) returns a mirror-report match', async (t) => {

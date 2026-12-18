@@ -414,9 +414,9 @@ test('end-to-end ADR-0002 pipeline: discover -> extract (--dry-run, live, idempo
 
   const report = JSON.parse(fs.readFileSync(artifactPath(stateDir, ARTIFACTS.improvementReport), 'utf8'));
   assert.equal(report.raiders.length, 2);
-  assert.equal(report.raiders[0].raiderName, 'Apple Pi'); // 2 HARD flags: No flask (tank), No chest enchant
+  assert.equal(report.raiders[0].raiderName, 'Apple Pi'); // 2 HARD flags: Flask 0% (0/1 pull), Chest enchant 0% (0/1 pull)
   assert.ok(report.raiders[0].hardFlags.some((f: any) => f.flagId === 'TANK_MISSING_FLASK'));
-  assert.ok(report.raiders[0].hardFlags.some((f: any) => f.issue === 'No chest enchant'));
+  assert.ok(report.raiders[0].hardFlags.some((f: any) => f.issue === 'Chest enchant 0% (0/1 pull)'));
   assert.equal(report.raiders[1].raiderName, 'Thunder Mage'); // 2 SOFT points: 1 death + 39% parse
   assert.equal(report.raiders[1].hardFlags.length, 0);
   assert.equal(report.raiders[1].softPoints.length, 2);

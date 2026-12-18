@@ -245,6 +245,27 @@ const dimensionSpecSchema = v.strictObject({
   description: v.pipe(v.string(), v.minLength(1)),
 });
 
+export const preparednessCoverageSchema = v.pipe(
+  v.strictObject({
+    hardBelowPct: v.pipe(v.number(), v.minValue(0), v.maxValue(100)),
+    cleanAtPct: v.pipe(v.number(), v.minValue(1), v.maxValue(100)),
+    description: v.optional(v.pipe(v.string(), v.minLength(1))),
+  }),
+  v.check(
+    (c) => c.hardBelowPct <= c.cleanAtPct,
+    'preparednessCoverage.hardBelowPct must be <= cleanAtPct',
+  ),
+);
+export type PreparednessCoverageThresholds = {
+  hardBelowPct: number;
+  cleanAtPct: number;
+};
+
+export const DEFAULT_PREPAREDNESS_COVERAGE_THRESHOLDS: Readonly<PreparednessCoverageThresholds> = {
+  hardBelowPct: 50,
+  cleanAtPct: 100,
+};
+
 export const foreverPolicySchema = v.pipe(
   v.strictObject({
     schemaVersion: v.pipe(v.string(), v.regex(SEMVER_RE, 'schemaVersion must be SemVer (X.Y.Z)')),
@@ -260,6 +281,7 @@ export const foreverPolicySchema = v.pipe(
       parseTargetPercentile: v.pipe(v.number(), v.minValue(1), v.maxValue(99)),
       description: v.pipe(v.string(), v.minLength(1)),
     }),
+    preparednessCoverage: v.optional(preparednessCoverageSchema),
     dimensions: v.strictObject({
       preparedness: dimensionSpecSchema,
       performance: dimensionSpecSchema,
@@ -638,6 +660,21 @@ export function isFlaskRequiredForRole(
 ): boolean {
   const ctx = getEffectivePolicyContext(policy, contextName);
   return ctx.flaskPolicy.requiredRoles.includes(role);
+}
+
+/**
+ * Resolve preparedness pull-coverage severity thresholds from `forever-policy.json`,
+ * falling back to `{ hardBelowPct: 50, cleanAtPct: 100 }` (T19 / Issue #100).
+ */
+export function getPreparednessCoverageThresholds(
+  policy: ForeverPolicy,
+): PreparednessCoverageThresholds {
+  return {
+    hardBelowPct: policy.preparednessCoverage?.hardBelowPct
+      ?? DEFAULT_PREPAREDNESS_COVERAGE_THRESHOLDS.hardBelowPct,
+    cleanAtPct: policy.preparednessCoverage?.cleanAtPct
+      ?? DEFAULT_PREPAREDNESS_COVERAGE_THRESHOLDS.cleanAtPct,
+  };
 }
 
 export function getPolicyFlag(

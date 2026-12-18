@@ -41,6 +41,7 @@ import {
   checkStandardsFreshness,
   getAcceptedEnchantRefsForSlot,
   getEffectivePolicyContext,
+  getPreparednessCoverageThresholds,
   isFlaskRequiredForRole,
   loadForeverPolicy,
   loadForeverStandards,
@@ -53,6 +54,7 @@ import type {
   GearSlot,
   PolicyContext,
   PolicyFlagId,
+  PreparednessCoverageThresholds,
   Role,
   RoleBaseline,
   SpecStandard,
@@ -66,18 +68,42 @@ import type {
 export type ImprovementSeverity = 'HARD' | 'SOFT' | 'REVIEW';
 export type ImprovementCategory = 'Preparedness' | 'Performance' | 'Mechanics' | 'Governance';
 
+export interface CoverageMetric {
+  covered: number;
+  total: number;
+  /** Rounded integer coverage percentage (0..100); incomplete coverage (< total) is capped at 99. */
+  pct: number;
+}
+
+export interface RaiderPreparednessCoverage {
+  /** Tank flask coverage across evaluated pulls, or null when flask is optional for role. */
+  flask: CoverageMetric | null;
+  /** Food buff coverage across evaluated pulls, or null when food is not required by policy. */
+  food: CoverageMetric | null;
+  /** Role elixir (>= minElixirs) coverage across evaluated pulls, or null when minElixirs == 0. */
+  elixirs: CoverageMetric | null;
+  /** Weapon oil/stone coverage across evaluated pulls, or null when not applicable/required. */
+  weaponBuff: CoverageMetric | null;
+  /** Pulls with zero missing required core-slot enchants out of all evaluated pulls. */
+  enchants: CoverageMetric;
+  /** Per-slot pull coverage for required core slots missing an enchant on >= 1 pull. */
+  enchantsBySlot: Partial<Record<GearSlot, CoverageMetric>>;
+}
+
 export interface ImprovementPoint {
   raiderName: string;
   classSpec: string;
   category: ImprovementCategory;
   flagId: PolicyFlagId;
   severity: ImprovementSeverity;
-  /** Short scannable issue label (e.g. "No chest enchant", "No flask (tank)"). */
+  /** Short scannable issue label (e.g. "Flask 38% (3/8 pulls)", "Chest enchant 0% (0/8 pulls)"). */
   issue: string;
   /** Concrete fixable action text for the raider. */
   whatToDo: string;
   /** Supporting encounter/slot/numeric context. */
   detail?: string;
+  /** Pull-coverage breakdown for Preparedness points (T19). */
+  coverage?: CoverageMetric;
   /** Primary WCL report code where this improvement point occurred. */
   reportCode?: string;
   /** All distinct WCL report codes where this improvement point occurred. */
@@ -192,6 +218,8 @@ export interface RaiderScorecard {
   softPoints: ImprovementPoint[];
   reviewPoints: ImprovementPoint[];
   preparednessSummary: string;
+  /** Per-requirement pull-coverage metrics across evaluated pulls (T19). */
+  preparednessCoverage: RaiderPreparednessCoverage;
   ilvlAvgParse: number | null;
   parseTarget: number;
   parseDisplay: string;
@@ -207,6 +235,7 @@ export interface ImprovementReport {
   policyVersion: string;
   policyContext: string;
   parseTargetPercentile: number;
+  preparednessCoverageThresholds: PreparednessCoverageThresholds;
   freshness: FreshnessResult;
   warnings: string[];
   raidNights: string[];
@@ -370,6 +399,46 @@ function capitalize(s: string): string {
 }
 
 // ---------------------------------------------------------------------------
+// Preparedness Pull-Coverage Helpers (T19 / Issue #100)
+// ---------------------------------------------------------------------------
+
+/** Compute pull-coverage `{ covered, total, pct }` with incomplete ratios capped at 99%. */
+export function computeCoverage(covered: number, total: number): CoverageMetric {
+  if (total <= 0) return { covered: 0, total: 0, pct: 100 };
+  const clampedCovered = Math.max(0, Math.min(covered, total));
+  let pct = Math.round((clampedCovered / total) * 100);
+  if (clampedCovered < total && pct >= 100) pct = 99;
+  return { covered: clampedCovered, total, pct };
+}
+
+/**
+ * Classify a pull-coverage metric against policy thresholds (defaults: HARD < 50%,
+ * SOFT 50%..99%, clean at 100%). Uses the exact `covered / total` ratio at boundaries
+ * so 49/100 is HARD, 50/100 is SOFT, 99/100 is SOFT, and 100/100 is clean.
+ */
+export function classifyCoverageSeverity(
+  metric: CoverageMetric,
+  thresholds: PreparednessCoverageThresholds = { hardBelowPct: 50, cleanAtPct: 100 },
+): 'HARD' | 'SOFT' | null {
+  if (metric.total <= 0 || metric.covered >= metric.total) return null;
+  const exactPct = (metric.covered / metric.total) * 100;
+  if (exactPct >= thresholds.cleanAtPct) return null;
+  if (exactPct < thresholds.hardBelowPct) return 'HARD';
+  return 'SOFT';
+}
+
+/** Format a scannable coverage issue label (e.g. `Flask 38% (3/8 pulls)`). */
+export function formatCoverageIssue(
+  label: string,
+  metric: CoverageMetric,
+  suffix?: string,
+): string {
+  const unit = metric.total === 1 ? 'pull' : 'pulls';
+  const base = `${label} ${metric.pct}% (${metric.covered}/${metric.total} ${unit})`;
+  return suffix ? `${base} — ${suffix}` : base;
+}
+
+// ---------------------------------------------------------------------------
 // Raider eligibility loader (T16 / Issue #94)
 // ---------------------------------------------------------------------------
 
@@ -485,6 +554,7 @@ export function scoreSnapshots(
   }
 
   const parseTarget = policy.performance.parseTargetPercentile;
+  const coverageThresholds = getPreparednessCoverageThresholds(policy);
   const scorecards: RaiderScorecard[] = [];
   const allFixList: ImprovementPoint[] = [];
   const excludedPugs: ExcludedPugEntry[] = [];
@@ -582,19 +652,42 @@ export function scoreSnapshots(
     }
 
     // -----------------------------------------------------------------------
-    // 1. Preparedness (HARD flags) — check across evaluated fights, deduped per issue
+    // 1. Preparedness — pull-coverage % + tiered severity (T19 / Issue #100):
+    //    HARD < hardBelowPct (50%), SOFT partial (50-99%), clean at 100%.
     // -----------------------------------------------------------------------
+    const totalPulls = raiderSnaps.length;
+    const pushPreparedness = (severity: 'HARD' | 'SOFT', pt: ImprovementPoint) => {
+      if (severity === 'HARD') hardFlags.push(pt);
+      else softPoints.push(pt);
+    };
 
-    // 1a. Missing required core-slot enchants (deduped by GearSlot)
+    // 1a. Required core-slot enchants (per-slot pull coverage + whole-pull summary)
+    const slotTotalPulls = new Map<GearSlot, number>();
+    const slotMissingPulls = new Map<GearSlot, number>();
     const missingSlotEncounters = new Map<GearSlot, string[]>();
     const missingSlotReports = new Map<GearSlot, Set<string>>();
+    let cleanEnchantPulls = 0;
+
     for (const snap of raiderSnaps) {
+      let snapMissingAnyRequired = false;
+      const seenSlotsInSnap = new Set<GearSlot>();
+      const missingSlotsInSnap = new Set<GearSlot>();
+
       for (const gearFact of snap.facts.gear) {
         if (!gearFact.equipped) continue;
         const slot = resolveGearSlotForFact(gearFact, spec);
         if (!slot) continue;
         if (!isSlotRequired(slot, spec, fallback, ctx)) continue;
+        if (!seenSlotsInSnap.has(slot)) {
+          seenSlotsInSnap.add(slot);
+          slotTotalPulls.set(slot, (slotTotalPulls.get(slot) ?? 0) + 1);
+        }
         if (gearFact.permanentEnchant === null || gearFact.permanentEnchant === 0) {
+          snapMissingAnyRequired = true;
+          if (!missingSlotsInSnap.has(slot)) {
+            missingSlotsInSnap.add(slot);
+            slotMissingPulls.set(slot, (slotMissingPulls.get(slot) ?? 0) + 1);
+          }
           const encs = missingSlotEncounters.get(slot) ?? [];
           if (!encs.includes(snap.encounterName)) encs.push(snap.encounterName);
           missingSlotEncounters.set(slot, encs);
@@ -603,121 +696,157 @@ export function scoreSnapshots(
           missingSlotReports.set(slot, reps);
         }
       }
+      if (!snapMissingAnyRequired) cleanEnchantPulls += 1;
     }
+
+    const enchantsCoverage = computeCoverage(cleanEnchantPulls, totalPulls);
+    const enchantsBySlot: Partial<Record<GearSlot, CoverageMetric>> = {};
 
     for (const slot of [...missingSlotEncounters.keys()].sort(compareAscii)) {
       const label = SLOT_DISPLAY_LABEL[slot];
       const encs = missingSlotEncounters.get(slot)!;
       const codes = [...(missingSlotReports.get(slot) ?? [])].sort(compareAscii);
-      hardFlags.push({
-        raiderName,
-        classSpec,
-        category: 'Preparedness',
-        flagId: 'MISSING_CORE_ENCHANT',
-        severity: 'HARD',
-        issue: `No ${label} enchant`,
-        whatToDo: getSlotEnchantAdvice(standards, spec, slot, ctx),
-        detail: encs.join(', '),
-        reportCode: codes[0],
-        reportCodes: codes,
-      });
-    }
-
-    // 1b. Tank missing flask (HARD G3 requirement; non-tank flask optional)
-    const flaskRequired = role !== 'unknown' && isFlaskRequiredForRole(policy, role, contextName);
-    if (flaskRequired) {
-      const missingFlaskSnaps = raiderSnaps.filter(s => s.derived.detectedFlaskAuras.length === 0);
-      if (missingFlaskSnaps.length > 0) {
-        const flaskRefs = spec ? spec.consumables.flask[ctx.consumableTier] : (fallback?.flasks ?? []);
-        const examples = formatExamples(flaskRefs.length ? flaskRefs : (spec?.consumables.flask.good ?? []), 2);
-        const codes = [...new Set(missingFlaskSnaps.map(s => s.reportCode))].sort(compareAscii);
-        hardFlags.push({
+      const slotTotal = slotTotalPulls.get(slot) ?? totalPulls;
+      const slotMissing = slotMissingPulls.get(slot) ?? 0;
+      const slotCoverage = computeCoverage(slotTotal - slotMissing, slotTotal);
+      enchantsBySlot[slot] = slotCoverage;
+      const severity = classifyCoverageSeverity(slotCoverage, coverageThresholds);
+      if (severity) {
+        pushPreparedness(severity, {
           raiderName,
           classSpec,
           category: 'Preparedness',
-          flagId: 'TANK_MISSING_FLASK',
-          severity: 'HARD',
-          issue: 'No flask (tank)',
-          whatToDo: `Use a tank flask before pull (${examples})`,
-          detail: [...new Set(missingFlaskSnaps.map(s => s.encounterName))].join(', '),
+          flagId: 'MISSING_CORE_ENCHANT',
+          severity,
+          issue: formatCoverageIssue(`${capitalize(label)} enchant`, slotCoverage),
+          whatToDo: getSlotEnchantAdvice(standards, spec, slot, ctx),
+          detail: encs.join(', '),
+          coverage: slotCoverage,
           reportCode: codes[0],
           reportCodes: codes,
         });
       }
     }
 
-    // 1c. Missing minimum food (excludes Well Fed XP Boost)
+    // 1b. Tank flask coverage (G3 tank requirement; non-tank flask optional)
+    const flaskRequired = role !== 'unknown' && isFlaskRequiredForRole(policy, role, contextName);
+    let flaskCoverage: CoverageMetric | null = null;
+    if (flaskRequired) {
+      const missingFlaskSnaps = raiderSnaps.filter(s => s.derived.detectedFlaskAuras.length === 0);
+      flaskCoverage = computeCoverage(totalPulls - missingFlaskSnaps.length, totalPulls);
+      const severity = classifyCoverageSeverity(flaskCoverage, coverageThresholds);
+      if (severity) {
+        const flaskRefs = spec ? spec.consumables.flask[ctx.consumableTier] : (fallback?.flasks ?? []);
+        const examples = formatExamples(flaskRefs.length ? flaskRefs : (spec?.consumables.flask.good ?? []), 2);
+        const codes = [...new Set(missingFlaskSnaps.map(s => s.reportCode))].sort(compareAscii);
+        pushPreparedness(severity, {
+          raiderName,
+          classSpec,
+          category: 'Preparedness',
+          flagId: 'TANK_MISSING_FLASK',
+          severity,
+          issue: formatCoverageIssue('Flask', flaskCoverage),
+          whatToDo: `Use a tank flask before pull (${examples})`,
+          detail: [...new Set(missingFlaskSnaps.map(s => s.encounterName))].join(', '),
+          coverage: flaskCoverage,
+          reportCode: codes[0],
+          reportCodes: codes,
+        });
+      }
+    }
+
+    // 1c. Food buff coverage (excludes Well Fed XP Boost)
+    let foodCoverage: CoverageMetric | null = null;
     if (ctx.consumableRequirements.foodRequired) {
       const missingFoodSnaps = raiderSnaps.filter(s => s.derived.detectedFoodAuras.length === 0);
-      if (missingFoodSnaps.length > 0) {
+      foodCoverage = computeCoverage(totalPulls - missingFoodSnaps.length, totalPulls);
+      const severity = classifyCoverageSeverity(foodCoverage, coverageThresholds);
+      if (severity) {
         const xpOnly = missingFoodSnaps.some(s => s.derived.hasWellFedXpBoostOnly);
         const foodRefs = spec ? spec.consumables.food[ctx.consumableTier] : (fallback?.food ?? []);
         const examples = formatExamples(foodRefs, 2);
         const feastLead = ctx.consumableRequirements.feastSatisfiesFood ? 'Eat guild Feast or ' : 'Eat ';
         const codes = [...new Set(missingFoodSnaps.map(s => s.reportCode))].sort(compareAscii);
-        hardFlags.push({
+        pushPreparedness(severity, {
           raiderName,
           classSpec,
           category: 'Preparedness',
           flagId: 'MISSING_FOOD',
-          severity: 'HARD',
-          issue: xpOnly ? 'No food buff (XP boost only)' : 'No food buff',
+          severity,
+          issue: formatCoverageIssue('Food', foodCoverage, xpOnly ? 'XP boost only' : undefined),
           whatToDo: `${feastLead}${examples} before pull`,
           detail: [...new Set(missingFoodSnaps.map(s => s.encounterName))].join(', '),
+          coverage: foodCoverage,
           reportCode: codes[0],
           reportCodes: codes,
         });
       }
     }
 
-    // 1d. Missing minimum role elixirs
+    // 1d. Role elixirs coverage (>= minElixirs)
     const minElixirs = ctx.consumableRequirements.minElixirs;
+    let elixirsCoverage: CoverageMetric | null = null;
     if (minElixirs > 0) {
       const missingElixirSnaps = raiderSnaps.filter(s => s.derived.detectedElixirAuras.length < minElixirs);
-      if (missingElixirSnaps.length > 0) {
+      elixirsCoverage = computeCoverage(totalPulls - missingElixirSnaps.length, totalPulls);
+      const severity = classifyCoverageSeverity(elixirsCoverage, coverageThresholds);
+      if (severity) {
         const elixirRefs = spec ? spec.consumables.elixirs[ctx.consumableTier] : (fallback?.elixirs ?? []);
         const examples = formatExamples(elixirRefs, 2);
-        const minObserved = Math.min(...missingElixirSnaps.map(s => s.derived.detectedElixirAuras.length));
         const codes = [...new Set(missingElixirSnaps.map(s => s.reportCode))].sort(compareAscii);
-        hardFlags.push({
+        pushPreparedness(severity, {
           raiderName,
           classSpec,
           category: 'Preparedness',
           flagId: 'MISSING_ELIXIR',
-          severity: 'HARD',
-          issue: minElixirs > 1 ? `Missing elixirs (${minObserved}/${minElixirs})` : 'No elixir',
+          severity,
+          issue: formatCoverageIssue('Elixirs', elixirsCoverage),
           whatToDo: `Pop at least ${minElixirs} role elixir(s) (${examples})`,
           detail: [...new Set(missingElixirSnaps.map(s => s.encounterName))].join(', '),
+          coverage: elixirsCoverage,
           reportCode: codes[0],
           reportCodes: codes,
         });
       }
     }
 
-    // 1e. Missing weapon oil/stone (only when applicable to spec)
+    // 1e. Weapon oil/stone coverage (only when applicable to spec)
     const weaponBuffApplicable = spec
       ? spec.applicability.weaponBuffApplicable
       : (fallback ? fallback.weaponBuffApplicable : false);
+    let weaponBuffCoverage: CoverageMetric | null = null;
     if (ctx.consumableRequirements.weaponBuffRequiredWhenApplicable && weaponBuffApplicable) {
       const missingWeaponBuffSnaps = raiderSnaps.filter(s => s.derived.weaponTemporaryEnchants.length === 0);
-      if (missingWeaponBuffSnaps.length > 0) {
+      weaponBuffCoverage = computeCoverage(totalPulls - missingWeaponBuffSnaps.length, totalPulls);
+      const severity = classifyCoverageSeverity(weaponBuffCoverage, coverageThresholds);
+      if (severity) {
         const wbRefs = spec ? spec.consumables.weaponBuff[ctx.consumableTier] : (fallback?.weaponBuff ?? []);
         const examples = formatExamples(wbRefs, 2);
         const codes = [...new Set(missingWeaponBuffSnaps.map(s => s.reportCode))].sort(compareAscii);
-        hardFlags.push({
+        pushPreparedness(severity, {
           raiderName,
           classSpec,
           category: 'Preparedness',
           flagId: 'MISSING_WEAPON_BUFF',
-          severity: 'HARD',
-          issue: 'No weapon oil/stone',
+          severity,
+          issue: formatCoverageIssue('Weapon buff', weaponBuffCoverage),
           whatToDo: `Apply weapon buff before pull (${examples})`,
           detail: [...new Set(missingWeaponBuffSnaps.map(s => s.encounterName))].join(', '),
+          coverage: weaponBuffCoverage,
           reportCode: codes[0],
           reportCodes: codes,
         });
       }
     }
+
+    const preparednessCoverage: RaiderPreparednessCoverage = {
+      flask: flaskCoverage,
+      food: foodCoverage,
+      elixirs: elixirsCoverage,
+      weaponBuff: weaponBuffCoverage,
+      enchants: enchantsCoverage,
+      enchantsBySlot,
+    };
 
     // -----------------------------------------------------------------------
     // 2. Performance (SOFT fixable point): ilvl-average bracket parse vs 50% target
@@ -865,9 +994,18 @@ export function scoreSnapshots(
       ? Number((ilvls.reduce((s, n) => s + n, 0) / ilvls.length).toFixed(1))
       : null;
 
-    const preparednessSummary = orderedHard.length === 0
+    const hardPrep = orderedHard.filter(p => p.category === 'Preparedness');
+    const softPrep = orderedSoft.filter(p => p.category === 'Preparedness');
+    const prepSummaryParts: string[] = [];
+    if (hardPrep.length > 0) {
+      prepSummaryParts.push(`${hardPrep.length} HARD: ${hardPrep.map(p => p.issue).join('; ')}`);
+    }
+    if (softPrep.length > 0) {
+      prepSummaryParts.push(`${softPrep.length} SOFT: ${softPrep.map(p => p.issue).join('; ')}`);
+    }
+    const preparednessSummary = prepSummaryParts.length === 0
       ? 'OK'
-      : `${orderedHard.length} HARD: ${orderedHard.map(p => p.issue).join('; ')}`;
+      : prepSummaryParts.join(' | ');
 
     const topFix = orderedHard[0]
       ? `[HARD] ${orderedHard[0].issue} — ${orderedHard[0].whatToDo}`
@@ -895,6 +1033,7 @@ export function scoreSnapshots(
       softPoints: orderedSoft,
       reviewPoints: orderedReview,
       preparednessSummary,
+      preparednessCoverage,
       ilvlAvgParse,
       parseTarget,
       parseDisplay,
@@ -1015,6 +1154,7 @@ export function scoreSnapshots(
     policyVersion: policy.policyVersion,
     policyContext: contextName,
     parseTargetPercentile: parseTarget,
+    preparednessCoverageThresholds: coverageThresholds,
     freshness,
     warnings,
     raidNights: [...allNights].sort(compareAscii),
