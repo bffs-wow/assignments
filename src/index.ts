@@ -361,7 +361,8 @@ const handlers: Handlers = {
       console.log(`Known raiders (${raiders.length}) in ${artifactPath(dir, ARTIFACTS.raiders)}:`);
       for (const r of raiders) {
         const meta = [r.className, r.spec].filter(Boolean).join('/');
-        console.log(`  ${String(r.id).padEnd(12)} ${r.name}${meta ? ` (${meta})` : ''}`);
+        const idCol = r.id !== undefined ? String(r.id) : '(name-only)';
+        console.log(`  ${idCol.padEnd(12)} ${r.name}${meta ? ` (${meta})` : ''}`);
       }
     } catch (e) { console.error('raiders list failed:', errMsg(e)); process.exitCode = 1; }
   },
@@ -369,13 +370,14 @@ const handlers: Handlers = {
     try {
       const dir = resolveState(opts.state);
       const { added, raider, raiders } = addRaider(dir, {
-        id: opts.id,
+        ...(opts.id !== undefined ? { id: opts.id } : {}),
         name: opts.name,
         className: opts.class,
         spec: opts.spec,
       });
       const verb = added ? 'Added' : 'Updated';
-      console.log(`${verb} raider ${raider.name} (${raider.id}); total ${raiders.length} in ${artifactPath(dir, ARTIFACTS.raiders)}`);
+      const idLabel = raider.id !== undefined ? String(raider.id) : 'name-only';
+      console.log(`${verb} raider ${raider.name} (${idLabel}); total ${raiders.length} in ${artifactPath(dir, ARTIFACTS.raiders)}`);
     } catch (e) { console.error('raiders add failed:', errMsg(e)); process.exitCode = 1; }
   },
   improve: async (opts: CliOptions) => {
