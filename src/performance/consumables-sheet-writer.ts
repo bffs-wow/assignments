@@ -20,6 +20,26 @@ import { DARK_THEME, quoteSheetTab } from './review-sheet-writer.ts';
 
 export const DEFAULT_CONSUMABLES_TAB = 'Consumables';
 
+export const GUILD_EXPECTATION_HEADER = 'Guild Expectation';
+export const GUILD_EXPECTATION_COLUMN_INDEX = 8; // Column I (0-based)
+
+export const GUILD_EXPECTATION_VALUES = [
+  'Required',
+  'Nice to Have',
+  'Low Priority',
+  'Ignore',
+] as const;
+
+export type GuildExpectation = (typeof GUILD_EXPECTATION_VALUES)[number];
+
+export const GUILD_EXPECTATION_LEGEND = [
+  'Guild Expectation tiers (officer-editable dropdown; custom values allowed):',
+  '• Required — mandatory baseline; missing flags as HARD (officer decision)',
+  '• Nice to Have — recommended primary consumable (seeded from Wowhead Primary)',
+  '• Low Priority — situational/budget alternative (seeded from Wowhead Alternative)',
+  '• Ignore — excluded from guild review (officer decision)',
+].join('\n');
+
 export const CONSUMABLES_HEADER: readonly string[] = [
   'Class',
   'Spec',
@@ -29,6 +49,7 @@ export const CONSUMABLES_HEADER: readonly string[] = [
   'Item',
   'Tier (Primary/Alternative)',
   'Notes (limit/cooldown)',
+  GUILD_EXPECTATION_HEADER,
 ];
 
 /** Canonical section display & sort order per T21 (#104). */
@@ -98,6 +119,145 @@ export interface FlatConsumableRow {
   item: string;
   tier: ConsumableTier;
   notes: string;
+  /** Officer-editable Guild Expectation value (defaults seeded from tier when absent). */
+  guildExpectation?: string;
+}
+
+/** Deterministic preservation key per T24 (#108): Class|Spec|Role|Section|Type/Effect|Item|Tier. */
+export function consumableRowKey(
+  row: Pick<FlatConsumableRow, 'className' | 'spec' | 'role' | 'section' | 'typeEffect' | 'item' | 'tier'>,
+): string {
+  return [
+    row.className.trim(),
+    row.spec.trim(),
+    row.role.trim(),
+    row.section.trim(),
+    row.typeEffect.trim(),
+    row.item.trim(),
+    row.tier.trim(),
+  ].join('|');
+}
+
+/** Default Guild Expectation seed from Wowhead tier (Required & Ignore are officer decisions). */
+export function defaultGuildExpectation(tier: ConsumableTier): GuildExpectation {
+  return tier === 'Primary' ? 'Nice to Have' : 'Low Priority';
+}
+
+export interface ExistingExpectationsState {
+  hasExpectationColumn: boolean;
+  populatedCount: number;
+  expectationsByKey: Map<string, string>;
+}
+
+/**
+ * Parse existing sheet values from the `Consumables` tab to capture officer-set
+ * `Guild Expectation` values keyed by `Class|Spec|Role|Section|Type/Effect|Item|Tier`.
+ */
+export function extractExistingExpectations(sheetValues: readonly (readonly unknown[])[]): ExistingExpectationsState {
+  const expectationsByKey = new Map<string, string>();
+  if (!Array.isArray(sheetValues) || sheetValues.length === 0) {
+    return { hasExpectationColumn: false, populatedCount: 0, expectationsByKey };
+  }
+
+  const headerRow: string[] = (sheetValues[0] ?? []).map((c: unknown) => String(c ?? '').trim());
+  const findCol = (predicate: (h: string) => boolean, fallback: number): number => {
+    const idx = headerRow.findIndex((h: string) => predicate(h.toLowerCase()));
+    return idx >= 0 ? idx : fallback;
+  };
+
+  const expColIdx = headerRow.findIndex((h: string) => h.toLowerCase() === GUILD_EXPECTATION_HEADER.toLowerCase());
+  if (expColIdx < 0) {
+    return { hasExpectationColumn: false, populatedCount: 0, expectationsByKey };
+  }
+
+  const classIdx = findCol(h => h === 'class', 0);
+  const specIdx = findCol(h => h === 'spec', 1);
+  const roleIdx = findCol(h => h === 'role', 2);
+  const sectionIdx = findCol(h => h === 'section', 3);
+  const typeIdx = findCol(h => h.startsWith('type'), 4);
+  const itemIdx = findCol(h => h === 'item', 5);
+  const tierIdx = findCol(h => h.startsWith('tier'), 6);
+
+  let populatedCount = 0;
+  for (let i = 1; i < sheetValues.length; i++) {
+    const row = sheetValues[i];
+    if (!Array.isArray(row)) continue;
+    const className = String(row[classIdx] ?? '').trim();
+    const spec = String(row[specIdx] ?? '').trim();
+    const role = String(row[roleIdx] ?? '').trim();
+    const section = String(row[sectionIdx] ?? '').trim();
+    const typeEffect = String(row[typeIdx] ?? '').trim();
+    const item = String(row[itemIdx] ?? '').trim();
+    const tier = String(row[tierIdx] ?? '').trim();
+    if (!className || !spec || !item) continue;
+
+    const key = [className, spec, role, section, typeEffect, item, tier].join('|');
+    const val = String(row[expColIdx] ?? '').trim();
+    if (val) populatedCount++;
+    expectationsByKey.set(key, val);
+  }
+
+  return { hasExpectationColumn: true, populatedCount, expectationsByKey };
+}
+
+export interface ApplyExpectationsResult {
+  flat: Array<FlatConsumableRow & { guildExpectation: string }>;
+  expectationCounts: Record<string, number>;
+  preservedEdits: number;
+  seededDefaults: number;
+  droppedExistingRows: number;
+}
+
+/**
+ * Merge preserved officer expectations (if the Expectation column already exists
+ * and has populated values) with tier-based seed defaults (`Primary` -> `Nice to Have`,
+ * `Alternative` -> `Low Priority`) for newly added or unseeded rows.
+ */
+export function resolveRowExpectations(
+  flat: readonly FlatConsumableRow[],
+  existing?: ExistingExpectationsState,
+): ApplyExpectationsResult {
+  const canPreserve = Boolean(existing?.hasExpectationColumn && existing.populatedCount > 0);
+  const seenKeys = new Set<string>();
+  const expectationCounts: Record<string, number> = {};
+  let preservedEdits = 0;
+  let seededDefaults = 0;
+
+  const resolved = flat.map(row => {
+    const key = consumableRowKey(row);
+    seenKeys.add(key);
+
+    let expectation: string;
+    if (canPreserve && existing!.expectationsByKey.has(key)) {
+      expectation = existing!.expectationsByKey.get(key)!;
+      preservedEdits++;
+    } else if (row.guildExpectation !== undefined) {
+      expectation = row.guildExpectation;
+      preservedEdits++;
+    } else {
+      expectation = defaultGuildExpectation(row.tier);
+      seededDefaults++;
+    }
+
+    const bucket = expectation || '(blank)';
+    expectationCounts[bucket] = (expectationCounts[bucket] ?? 0) + 1;
+    return { ...row, guildExpectation: expectation };
+  });
+
+  let droppedExistingRows = 0;
+  if (canPreserve && existing) {
+    for (const key of existing.expectationsByKey.keys()) {
+      if (!seenKeys.has(key)) droppedExistingRows++;
+    }
+  }
+
+  return {
+    flat: resolved,
+    expectationCounts,
+    preservedEdits,
+    seededDefaults,
+    droppedExistingRows,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -200,12 +360,27 @@ export function flattenConsumablesReference(data: ConsumablesReferenceData): Fla
   return flat;
 }
 
-/** Render row 1 header + all sorted data rows for Google Sheets values.update. */
-export function renderConsumablesSheetRows(data: ConsumablesReferenceData): {
-  flat: FlatConsumableRow[];
+/** Render row 1 header + all sorted data rows (including Guild Expectation column I) for Google Sheets values.update. */
+export function renderConsumablesSheetRows(
+  data: ConsumablesReferenceData,
+  existing?: ExistingExpectationsState,
+): {
+  flat: Array<FlatConsumableRow & { guildExpectation: string }>;
   rows: string[][];
+  expectationCounts: Record<string, number>;
+  preservedEdits: number;
+  seededDefaults: number;
+  droppedExistingRows: number;
 } {
-  const flat = flattenConsumablesReference(data);
+  const baseFlat = flattenConsumablesReference(data);
+  const {
+    flat,
+    expectationCounts,
+    preservedEdits,
+    seededDefaults,
+    droppedExistingRows,
+  } = resolveRowExpectations(baseFlat, existing);
+
   const rows: string[][] = [
     [...CONSUMABLES_HEADER],
     ...flat.map(r => [
@@ -217,9 +392,17 @@ export function renderConsumablesSheetRows(data: ConsumablesReferenceData): {
       r.item,
       r.tier,
       r.notes,
+      r.guildExpectation,
     ]),
   ];
-  return { flat, rows };
+  return {
+    flat,
+    rows,
+    expectationCounts,
+    preservedEdits,
+    seededDefaults,
+    droppedExistingRows,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -249,6 +432,57 @@ function repeatCellReq(
       cell: { userEnteredFormat },
       fields,
     },
+  };
+}
+
+function expectationCellFormat(
+  expectation: string,
+  baseFont: { fontFamily: string; fontSize: number; foregroundColor: unknown; bold: boolean },
+): { format: Record<string, unknown>; fields: string } {
+  const norm = expectation.trim().toLowerCase();
+  if (norm === 'required') {
+    return {
+      format: {
+        horizontalAlignment: 'CENTER',
+        backgroundColor: DARK_THEME.hardBg,
+        textFormat: { ...baseFont, bold: true, foregroundColor: DARK_THEME.hardText },
+      },
+      fields: 'userEnteredFormat(horizontalAlignment,backgroundColor,textFormat)',
+    };
+  }
+  if (norm === 'nice to have') {
+    return {
+      format: {
+        horizontalAlignment: 'CENTER',
+        textFormat: { ...baseFont, bold: true, foregroundColor: DARK_THEME.okText },
+      },
+      fields: 'userEnteredFormat(horizontalAlignment,textFormat)',
+    };
+  }
+  if (norm === 'low priority') {
+    return {
+      format: {
+        horizontalAlignment: 'CENTER',
+        textFormat: { ...baseFont, bold: false, foregroundColor: DARK_THEME.softText },
+      },
+      fields: 'userEnteredFormat(horizontalAlignment,textFormat)',
+    };
+  }
+  if (norm === 'ignore') {
+    return {
+      format: {
+        horizontalAlignment: 'CENTER',
+        textFormat: { ...baseFont, bold: false, foregroundColor: DARK_THEME.textMuted },
+      },
+      fields: 'userEnteredFormat(horizontalAlignment,textFormat)',
+    };
+  }
+  return {
+    format: {
+      horizontalAlignment: 'CENTER',
+      textFormat: { ...baseFont, bold: false, foregroundColor: DARK_THEME.textPrimary },
+    },
+    fields: 'userEnteredFormat(horizontalAlignment,textFormat)',
   };
 }
 
@@ -423,6 +657,55 @@ export function buildConsumablesFormatRequests(
       );
       tierStart = tierEnd;
     }
+
+    // 7b. Guild Expectation column (Col I, index 8):
+    //     - Legend note on header I1 (keeps row 1 as filterable header)
+    //     - Dropdown validation (ONE_OF_LIST, strict: false so custom values/blanks allowed)
+    //     - Semantic dark-mode color accents grouped in contiguous runs
+    reqs.push({
+      repeatCell: {
+        range: gridRange(tab.sheetId, 0, 1, GUILD_EXPECTATION_COLUMN_INDEX, GUILD_EXPECTATION_COLUMN_INDEX + 1),
+        cell: { note: GUILD_EXPECTATION_LEGEND },
+        fields: 'note',
+      },
+    });
+
+    reqs.push({
+      setDataValidation: {
+        range: gridRange(tab.sheetId, 1, totalRows, GUILD_EXPECTATION_COLUMN_INDEX, GUILD_EXPECTATION_COLUMN_INDEX + 1),
+        rule: {
+          condition: {
+            type: 'ONE_OF_LIST',
+            values: GUILD_EXPECTATION_VALUES.map(v => ({ userEnteredValue: v })),
+          },
+          inputMessage: 'Select guild expectation: Required, Nice to Have, Low Priority, or Ignore (custom text allowed)',
+          strict: false,
+          showCustomUi: true,
+        },
+      },
+    });
+
+    let expStart = 0;
+    while (expStart < flat.length) {
+      const expVal = flat[expStart].guildExpectation ?? defaultGuildExpectation(flat[expStart].tier);
+      let expEnd = expStart + 1;
+      while (
+        expEnd < flat.length &&
+        (flat[expEnd].guildExpectation ?? defaultGuildExpectation(flat[expEnd].tier)) === expVal
+      ) {
+        expEnd++;
+      }
+
+      const style = expectationCellFormat(expVal, baseFont);
+      reqs.push(
+        repeatCellReq(
+          gridRange(tab.sheetId, expStart + 1, expEnd + 1, GUILD_EXPECTATION_COLUMN_INDEX, GUILD_EXPECTATION_COLUMN_INDEX + 1),
+          style.format,
+          style.fields,
+        ),
+      );
+      expStart = expEnd;
+    }
   }
 
   // 8. Active BasicFilter covering header + all data rows (idempotent replacement)
@@ -435,8 +718,8 @@ export function buildConsumablesFormatRequests(
   });
 
   // 9. Readable explicit column widths:
-  //    Class | Spec | Role | Section | Type/Effect | Item | Tier | Notes
-  const widthsPx = [95, 130, 75, 155, 225, 260, 125, 320];
+  //    Class | Spec | Role | Section | Type/Effect | Item | Tier | Notes | Guild Expectation
+  const widthsPx = [95, 130, 75, 155, 225, 260, 125, 320, 150];
   for (let idx = 0; idx < widthsPx.length; idx++) {
     reqs.push({
       updateDimensionProperties: {
@@ -479,6 +762,10 @@ export interface ConsumablesSheetPushResult {
   totalRowsWritten: number;
   specCount: number;
   formatted?: boolean;
+  expectationCounts?: Record<string, number>;
+  preservedEdits?: number;
+  seededDefaults?: number;
+  droppedExistingRows?: number;
   error?: string;
   errorCode?: string;
 }
@@ -526,7 +813,6 @@ export class ConsumablesSheetWriter {
     }
 
     try {
-      const { flat, rows } = renderConsumablesSheetRows(data);
       const encodedId = encodeURIComponent(sheetId);
 
       // 1. Discover existing tabs; create target tab if missing
@@ -536,6 +822,7 @@ export class ConsumablesSheetWriter {
 
       let tabMeta = findTab();
       let createdTab = false;
+      let existingExpectations: ExistingExpectationsState | undefined;
 
       if (!tabMeta) {
         if (!this.sheets.hasBatchUpdate) {
@@ -544,6 +831,7 @@ export class ConsumablesSheetWriter {
             `missing tab "${this.tabTitle}" in workbook "${workbook.workbookTitle}" (batchUpdate unavailable to auto-create)`,
           );
         }
+        const initialRowCount = Math.max(1100, flattenConsumablesReference(data).length + 101);
         const addResp = await this.sheets.batchUpdate(
           `/v4/spreadsheets/${encodedId}:batchUpdate`,
           {
@@ -553,7 +841,7 @@ export class ConsumablesSheetWriter {
                   properties: {
                     title: this.tabTitle,
                     gridProperties: {
-                      rowCount: Math.max(1100, rows.length + 100),
+                      rowCount: initialRowCount,
                       columnCount: CONSUMABLES_HEADER.length,
                     },
                   },
@@ -580,7 +868,7 @@ export class ConsumablesSheetWriter {
             sheetId: p.sheetId,
             title: p.title ?? this.tabTitle,
             index: typeof p.index === 'number' ? p.index : workbook.tabs.length,
-            rowCount: p.gridProperties?.rowCount ?? Math.max(1100, rows.length + 100),
+            rowCount: p.gridProperties?.rowCount ?? initialRowCount,
             columnCount: p.gridProperties?.columnCount ?? CONSUMABLES_HEADER.length,
           };
         } else {
@@ -588,6 +876,16 @@ export class ConsumablesSheetWriter {
           tabMeta = findTab();
         }
         createdTab = true;
+      } else {
+        // Tab already exists: read current values BEFORE clearing so officer-set
+        // Guild Expectation choices are preserved keyed by Class|Spec|Role|Section|Type|Item|Tier.
+        const readRange = encodeURIComponent(`${quoteSheetTab(tabMeta.title)}!A:Z`);
+        const existingRes = await this.sheets.request(
+          `/v4/spreadsheets/${encodedId}/values/${readRange}`,
+        ) as { values?: unknown[][] };
+        if (Array.isArray(existingRes.values)) {
+          existingExpectations = extractExistingExpectations(existingRes.values);
+        }
       }
 
       if (!tabMeta) {
@@ -597,9 +895,22 @@ export class ConsumablesSheetWriter {
         );
       }
 
-      // 2. Ensure grid has enough rows before writing values if tab pre-existed with small grid
-      if (this.sheets.hasBatchUpdate && tabMeta.rowCount < rows.length) {
-        const grownRows = Math.max(1100, rows.length + 100);
+      const {
+        flat,
+        rows,
+        expectationCounts,
+        preservedEdits,
+        seededDefaults,
+        droppedExistingRows,
+      } = renderConsumablesSheetRows(data, existingExpectations);
+
+      // 2. Ensure grid has enough rows AND columns before writing values if tab pre-existed with smaller grid
+      if (
+        this.sheets.hasBatchUpdate &&
+        (tabMeta.rowCount < rows.length || tabMeta.columnCount < CONSUMABLES_HEADER.length)
+      ) {
+        const grownRows = Math.max(tabMeta.rowCount, 1100, rows.length + 100);
+        const grownCols = Math.max(tabMeta.columnCount, CONSUMABLES_HEADER.length);
         await this.sheets.batchUpdate(
           `/v4/spreadsheets/${encodedId}:batchUpdate`,
           {
@@ -610,7 +921,7 @@ export class ConsumablesSheetWriter {
                     sheetId: tabMeta.sheetId,
                     gridProperties: {
                       rowCount: grownRows,
-                      columnCount: Math.max(tabMeta.columnCount, CONSUMABLES_HEADER.length),
+                      columnCount: grownCols,
                     },
                   },
                   fields: 'gridProperties(rowCount,columnCount)',
@@ -619,7 +930,7 @@ export class ConsumablesSheetWriter {
             ],
           },
         );
-        tabMeta = { ...tabMeta, rowCount: grownRows };
+        tabMeta = { ...tabMeta, rowCount: grownRows, columnCount: grownCols };
       }
 
       // 3. Clear existing cells and write header + sorted data rows (RAW)
@@ -636,7 +947,7 @@ export class ConsumablesSheetWriter {
         },
       );
 
-      // 4. Apply idempotent dark-mode formatting, frozen header, column widths, and BasicFilter
+      // 4. Apply idempotent dark-mode formatting, frozen header, dropdown validation, column widths, and BasicFilter
       let formatted = false;
       if (this.sheets.hasBatchUpdate) {
         const formatRequests = buildConsumablesFormatRequests(tabMeta, flat);
@@ -647,8 +958,13 @@ export class ConsumablesSheetWriter {
         formatted = true;
       }
 
+      const countsSummary = Object.entries(expectationCounts)
+        .map(([k, v]) => `${k}: ${v}`)
+        .join(', ');
       this.log(
-        `[consumables-sheet] wrote "${tabMeta.title}" (${flat.length} item rows across ${data.specs.length} specs) in "${workbook.workbookTitle}"${createdTab ? ' [created tab]' : ''}`,
+        `[consumables-sheet] wrote "${tabMeta.title}" (${flat.length} item rows across ${data.specs.length} specs) in "${workbook.workbookTitle}"` +
+        `${createdTab ? ' [created tab]' : ''}` +
+        ` [preserved: ${preservedEdits}, seeded: ${seededDefaults}${droppedExistingRows > 0 ? `, dropped: ${droppedExistingRows}` : ''}; ${countsSummary}]`,
       );
 
       return {
@@ -660,6 +976,10 @@ export class ConsumablesSheetWriter {
         totalRowsWritten: rows.length,
         specCount: data.specs.length,
         formatted,
+        expectationCounts,
+        preservedEdits,
+        seededDefaults,
+        droppedExistingRows,
       };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -668,5 +988,240 @@ export class ConsumablesSheetWriter {
       this.logError(`[consumables-sheet] push failed [${code}]: ${message}${hint}`);
       return { ...base, error: message, errorCode: code };
     }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Policy Read-Back / Export (enabler for future scoring integration)
+// ---------------------------------------------------------------------------
+
+export interface ConsumablesPolicyItemEntry {
+  section: string;
+  typeEffect: string;
+  item: string;
+  tier: string;
+  expectation: string;
+}
+
+export interface ConsumablesPolicySpecEntry {
+  class: string;
+  spec: string;
+  role: string;
+  /** Item name -> highest-priority officer expectation for this spec. */
+  items: Record<string, string>;
+  /** Full per-row expectations preserving section/type/tier detail. */
+  entries: ConsumablesPolicyItemEntry[];
+}
+
+export interface ConsumablesPolicyExport {
+  schemaVersion: '1.0.0';
+  exportedAt: string;
+  workbookTitle?: string;
+  tabTitle: string;
+  specCount: number;
+  rowCount: number;
+  countsByExpectation: Record<string, number>;
+  /** Keyed by `${Class}/${Spec}/${Role}` (e.g. "Druid/Feral/Tank", "Paladin/Protection/Tank"). */
+  specs: Record<string, ConsumablesPolicySpecEntry>;
+}
+
+const EXPECTATION_PRIORITY: Record<string, number> = {
+  required: 4,
+  'nice to have': 3,
+  'low priority': 2,
+  ignore: 1,
+};
+
+function expectationRank(val: string): number {
+  const norm = val.trim().toLowerCase();
+  if (norm in EXPECTATION_PRIORITY) return EXPECTATION_PRIORITY[norm];
+  return norm ? 2.5 : 0; // custom non-empty values beat Ignore/blank, lose to Required/Nice to Have
+}
+
+/**
+ * Pure parser: converts raw Google Sheets `Consumables` tab rows into a
+ * structured per-spec policy JSON object ready for future scoring integration.
+ */
+export function parseConsumablesPolicyFromRows(
+  sheetValues: readonly (readonly unknown[])[],
+  meta: { exportedAt?: string; workbookTitle?: string; tabTitle?: string } = {},
+): ConsumablesPolicyExport {
+  const tabTitle = meta.tabTitle ?? DEFAULT_CONSUMABLES_TAB;
+  const exportedAt = meta.exportedAt ?? new Date().toISOString();
+
+  if (!Array.isArray(sheetValues) || sheetValues.length === 0) {
+    throw new Error(`Consumables tab "${tabTitle}" is empty — push the consumables sheet first`);
+  }
+
+  const headerRow: string[] = (sheetValues[0] ?? []).map((c: unknown) => String(c ?? '').trim());
+  const findCol = (predicate: (h: string) => boolean, fallback: number): number => {
+    const idx = headerRow.findIndex((h: string) => predicate(h.toLowerCase()));
+    return idx >= 0 ? idx : fallback;
+  };
+
+  const expColIdx = headerRow.findIndex((h: string) => h.toLowerCase() === GUILD_EXPECTATION_HEADER.toLowerCase());
+  if (expColIdx < 0) {
+    throw new Error(`Consumables tab "${tabTitle}" is missing the "${GUILD_EXPECTATION_HEADER}" column`);
+  }
+
+  const classIdx = findCol(h => h === 'class', 0);
+  const specIdx = findCol(h => h === 'spec', 1);
+  const roleIdx = findCol(h => h === 'role', 2);
+  const sectionIdx = findCol(h => h === 'section', 3);
+  const typeIdx = findCol(h => h.startsWith('type'), 4);
+  const itemIdx = findCol(h => h === 'item', 5);
+  const tierIdx = findCol(h => h.startsWith('tier'), 6);
+
+  const specsMap = new Map<string, ConsumablesPolicySpecEntry>();
+  const countsByExpectation: Record<string, number> = {};
+  let rowCount = 0;
+
+  for (let i = 1; i < sheetValues.length; i++) {
+    const row = sheetValues[i];
+    if (!Array.isArray(row)) continue;
+
+    const className = String(row[classIdx] ?? '').trim();
+    const spec = String(row[specIdx] ?? '').trim();
+    const role = String(row[roleIdx] ?? '').trim();
+    const section = String(row[sectionIdx] ?? '').trim();
+    const typeEffect = String(row[typeIdx] ?? '').trim();
+    const item = String(row[itemIdx] ?? '').trim();
+    const tier = String(row[tierIdx] ?? '').trim();
+    const expectation = String(row[expColIdx] ?? '').trim();
+
+    if (!className || !spec || !item) continue;
+
+    rowCount++;
+    const bucket = expectation || '(blank)';
+    countsByExpectation[bucket] = (countsByExpectation[bucket] ?? 0) + 1;
+
+    const specKey = role ? `${className}/${spec}/${role}` : `${className}/${spec}`;
+    let specEntry = specsMap.get(specKey);
+    if (!specEntry) {
+      specEntry = { class: className, spec, role, items: {}, entries: [] };
+      specsMap.set(specKey, specEntry);
+    }
+
+    specEntry.entries.push({ section, typeEffect, item, tier, expectation });
+
+    if (expectation) {
+      const prev = specEntry.items[item];
+      if (!prev || expectationRank(expectation) > expectationRank(prev)) {
+        specEntry.items[item] = expectation;
+      }
+    }
+  }
+
+  // Deterministic sorted keys for clean diffs
+  const specs: Record<string, ConsumablesPolicySpecEntry> = {};
+  for (const key of [...specsMap.keys()].sort((a, b) => a.localeCompare(b))) {
+    const entry = specsMap.get(key)!;
+    const sortedItems: Record<string, string> = {};
+    for (const itemKey of Object.keys(entry.items).sort((a, b) => a.localeCompare(b))) {
+      sortedItems[itemKey] = entry.items[itemKey];
+    }
+    specs[key] = { ...entry, items: sortedItems };
+  }
+
+  return {
+    schemaVersion: '1.0.0',
+    exportedAt,
+    ...(meta.workbookTitle ? { workbookTitle: meta.workbookTitle } : {}),
+    tabTitle,
+    specCount: Object.keys(specs).length,
+    rowCount,
+    countsByExpectation,
+    specs,
+  };
+}
+
+export interface ExportConsumablesPolicyOptions {
+  sheets?: GoogleSheetsService;
+  adapter?: SheetsAdapter;
+  env?: Record<string, string | undefined>;
+  sheetId?: string;
+  tabTitle?: string;
+  /** Optional output file path to write formatted JSON. */
+  outputPath?: string;
+  exportedAt?: string;
+}
+
+export interface ExportConsumablesPolicyResult {
+  ok: boolean;
+  policy?: ConsumablesPolicyExport;
+  outputPath?: string;
+  error?: string;
+  errorCode?: string;
+}
+
+/**
+ * Read the live `Consumables` tab `Guild Expectation` column via Google Sheets API,
+ * parse into `ConsumablesPolicyExport`, and optionally write to disk.
+ */
+export async function exportConsumablesPolicy(
+  options: ExportConsumablesPolicyOptions = {},
+): Promise<ExportConsumablesPolicyResult> {
+  const env = options.env ?? process.env;
+  const tabTitle = options.tabTitle?.trim() || DEFAULT_CONSUMABLES_TAB;
+  const sheets = options.sheets ?? new GoogleSheetsService({
+    adapter: options.adapter,
+    env,
+    sheetId: options.sheetId,
+    tabTitle,
+  });
+
+  if (!sheets.hasCustomAdapter && !sheetsCredsPresent(env)) {
+    return {
+      ok: false,
+      error: 'Google Sheets credentials not configured (set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_REFRESH_TOKEN / GOOGLE_SHEET_ID in .env).',
+      errorCode: 'NOT_AUTHENTICATED',
+    };
+  }
+
+  const sheetId = sheets.sheetId;
+  if (!sheetId || /your_/.test(sheetId)) {
+    return {
+      ok: false,
+      error: 'no Google Sheet ID configured — set GOOGLE_SHEET_ID in .env',
+      errorCode: 'MISSING_SHEET',
+    };
+  }
+
+  try {
+    const workbook = await sheets.getWorkbookTabs();
+    const tab = workbook.tabs.find(t => t.title.toLowerCase() === tabTitle.toLowerCase());
+    if (!tab) {
+      throw new GoogleSheetsError(
+        'MISSING_SHEET',
+        `tab "${tabTitle}" not found in workbook "${workbook.workbookTitle}"`,
+      );
+    }
+
+    const encodedId = encodeURIComponent(sheetId);
+    const readRange = encodeURIComponent(`${quoteSheetTab(tab.title)}!A:Z`);
+    const res = await sheets.request(
+      `/v4/spreadsheets/${encodedId}/values/${readRange}`,
+    ) as { values?: unknown[][] };
+
+    const policy = parseConsumablesPolicyFromRows(res.values ?? [], {
+      exportedAt: options.exportedAt,
+      workbookTitle: workbook.workbookTitle,
+      tabTitle: tab.title,
+    });
+
+    if (options.outputPath) {
+      fs.mkdirSync(path.dirname(options.outputPath), { recursive: true });
+      fs.writeFileSync(options.outputPath, `${JSON.stringify(policy, null, 2)}\n`, 'utf-8');
+    }
+
+    return {
+      ok: true,
+      policy,
+      ...(options.outputPath ? { outputPath: options.outputPath } : {}),
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    const code = err instanceof GoogleSheetsError ? err.code : 'UNKNOWN';
+    return { ok: false, error: message, errorCode: code };
   }
 }
