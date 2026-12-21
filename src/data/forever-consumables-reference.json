@@ -1,0 +1,6104 @@
+{
+  "schemaVersion": "1.0.0",
+  "source": "wowhead-forever",
+  "generatedAt": "2026-12-21T21:47:48Z",
+  "specCount": 28,
+  "missingSpecs": [],
+  "specs": [
+    {
+      "class": "Druid",
+      "spec": "Balance",
+      "role": "DPS",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/druid/balance/enchants-consumables-pve-dps",
+      "pageTitle": "Best Enchants & Consumables for Balance Druids in WoW: Forever - Wowhead",
+      "fetchedAt": "2026-12-21T21:40:53.843Z",
+      "templateFormat": "level-progression-tables",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Flask of Supreme Power"
+              ],
+              "alternatives": [],
+              "note": "+150 Spell Power"
+            },
+            {
+              "type": "Raid Zones",
+              "primary": [
+                "Flask of Natural Accuracy",
+                "Flask of Natural Aggression",
+                "Flask of Natural Swiftness"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana",
+              "primary": [
+                "Flask of Distilled Wisdom"
+              ],
+              "alternatives": [],
+              "note": "+2000 maximum mana"
+            },
+            {
+              "type": "Survival",
+              "primary": [
+                "Flask of the Titans"
+              ],
+              "alternatives": [],
+              "note": "+1200 maximum health"
+            },
+            {
+              "type": "Resistance",
+              "primary": [
+                "Flask of Chromatic Resistance"
+              ],
+              "alternatives": [],
+              "note": "+25 to all resistances"
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Greater Arcane Elixir"
+              ],
+              "alternatives": [
+                "Arcane Elixir"
+              ]
+            },
+            {
+              "type": "Nature",
+              "primary": [
+                "Elixir of Nature Power"
+              ],
+              "alternatives": [],
+              "note": "+40 Nature damage"
+            },
+            {
+              "type": "Stat and Crit",
+              "primary": [
+                "Elixir of the Owl",
+                "Elixir of Sages",
+                "Elixir of the Whale"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana Regen",
+              "primary": [
+                "Greater Mageblood Elixir"
+              ],
+              "alternatives": [],
+              "note": "+20 mana every 5 sec"
+            },
+            {
+              "type": "Intellect",
+              "primary": [
+                "Elixir of Greater Intellect"
+              ],
+              "alternatives": [],
+              "note": "+25 Intellect"
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Wizard Oil"
+              ],
+              "alternatives": [],
+              "note": "+24 Spell Power"
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Baked Salmon"
+              ],
+              "alternatives": [
+                "Nightfin Soup"
+              ]
+            },
+            {
+              "type": "Intellect",
+              "primary": [
+                "Soaring Pamplona"
+              ],
+              "alternatives": [],
+              "note": "+20 Intellect"
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Damage (Spell Power)",
+              "primary": [
+                "Major Spellblasting Potion"
+              ],
+              "alternatives": [
+                "Superior Spellblasting Potion"
+              ]
+            },
+            {
+              "type": "Mana",
+              "primary": [
+                "Major Mana Potion"
+              ],
+              "alternatives": [
+                "Superior Mana Potion"
+              ],
+              "note": "1200 mana"
+            },
+            {
+              "type": "Utility (Speed)",
+              "primary": [
+                "Swiftness Potion"
+              ],
+              "alternatives": [],
+              "note": "+50% run speed"
+            },
+            {
+              "type": "Utility (Stun/Root Immunity)",
+              "primary": [
+                "Free Action Potion",
+                "Living Action Potion"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Mana Recovery",
+              "primary": [
+                "Dark Rune",
+                "Demonic Rune"
+              ],
+              "alternatives": [],
+              "note": "900 to 1500 mana, costs 600 to 1000 health"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Druid",
+      "spec": "Feral",
+      "role": "DPS",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/druid/feral/enchants-consumables-pve-dps",
+      "pageTitle": "Feral Druid DPS - Best Enchants & Consumables - Wowhead",
+      "fetchedAt": "2026-12-21T21:40:59.585Z",
+      "templateFormat": "type-best-alternative-table",
+      "sections": [
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Agility",
+              "primary": [
+                "Elixir of the Mongoose"
+              ],
+              "alternatives": [
+                "Elixir of Greater Agility"
+              ]
+            },
+            {
+              "type": "Strength",
+              "primary": [
+                "Juju Power"
+              ],
+              "alternatives": [
+                "Elixir of Greater Strength"
+              ]
+            },
+            {
+              "type": "Attack Power",
+              "primary": [
+                "Juju Might"
+              ],
+              "alternatives": [
+                "Winterfall Firewater"
+              ]
+            },
+            {
+              "type": "MP5",
+              "primary": [
+                "Greater Mageblood Elixir"
+              ],
+              "alternatives": [
+                "Mageblood Elixir"
+              ]
+            },
+            {
+              "type": "HP",
+              "primary": [
+                "Elixir of the Phalanx"
+              ],
+              "alternatives": [
+                "Elixir of Greater Fortitude"
+              ]
+            },
+            {
+              "type": "Enemy Damage Taken",
+              "primary": [
+                "Gift of Arthas"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Weapon Buffs",
+              "primary": [
+                "Dense Weightstone",
+                "Dense Sharpening Stone"
+              ],
+              "alternatives": [
+                "Frost Oil"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Food",
+              "primary": [
+                "Swiftstrike Steak",
+                "Flank au Poivre"
+              ],
+              "alternatives": [
+                "Bear Bruscitti",
+                "Steaming Stag Steak",
+                "Smoked Desert Dumplings"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Blasted Lands",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Agility / Strength",
+              "primary": [
+                "Ground Scorpok Assay",
+                "R.O.I.D.S."
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Combat Potion",
+              "primary": [
+                "Mighty Rage Potion",
+                "Major Mana Potion",
+                "Potion of Beast Slaying",
+                "Potion of Demon Slaying"
+              ],
+              "alternatives": [
+                "Major Frenzy Potion",
+                "Major Healing Potion"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Energy / Mana / Health Recovery",
+              "primary": [
+                "Thistle Tea",
+                "Demonic Rune",
+                "Major Healthstone"
+              ],
+              "alternatives": [
+                "Dark Rune",
+                "Whipper Root Tuber"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Explosives",
+          "limitNote": "Shared 1-minute Cooldown",
+          "types": [
+            {
+              "type": "Explosives",
+              "primary": [
+                "Goblin Sapper Charge",
+                "SAF-T Clever Dynamite"
+              ],
+              "alternatives": [
+                "EZ-Thro Dark Bomb"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Special",
+          "limitNote": "Separate effects",
+          "types": [
+            {
+              "type": "Spirit / Stamina (Alcohol)",
+              "primary": [
+                "Kreeg's Stout Beatdown",
+                "Rumsey Rum Black Label"
+              ],
+              "alternatives": [
+                "Gordok Green Grog"
+              ]
+            },
+            {
+              "type": "Fire Damage Proc",
+              "primary": [
+                "Dragonbreath Chili"
+              ],
+              "alternatives": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Druid",
+      "spec": "Feral",
+      "role": "Tank",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/druid/feral/enchants-consumables-pve-tank",
+      "pageTitle": "Feral Tank Druid Best Enchants & Consumables - WoW: Forever - Wowhead",
+      "fetchedAt": "2026-12-21T21:40:56.794Z",
+      "templateFormat": "buff-and-combat-tables",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Health",
+              "primary": [
+                "Flask of the Titans",
+                "Flask of Natural Precision"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Magic Resistance",
+              "primary": [
+                "Flask of Chromatic Resistance"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Utility",
+              "primary": [
+                "Flask of Petrification"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Strength",
+              "primary": [
+                "Juju Power"
+              ],
+              "alternatives": [
+                "Elixir of Greater Strength",
+                "Elixir of the Grizzly"
+              ]
+            },
+            {
+              "type": "Agility",
+              "primary": [
+                "Elixir of the Mongoose"
+              ],
+              "alternatives": [
+                "Elixir of Greater Agility",
+                "Elixir of Cunning"
+              ]
+            },
+            {
+              "type": "Attack Power",
+              "primary": [
+                "Juju Might"
+              ],
+              "alternatives": [
+                "Winterfall Firewater",
+                "Distilled Firewater"
+              ]
+            },
+            {
+              "type": "Health",
+              "primary": [
+                "Elixir of the Phalanx"
+              ],
+              "alternatives": [
+                "Elixir of Greater Fortitude"
+              ]
+            },
+            {
+              "type": "Armor",
+              "primary": [
+                "Elixir of the Phalanx"
+              ],
+              "alternatives": [
+                "Elixir of Greater Defense"
+              ]
+            },
+            {
+              "type": "Enemy Damage Taken",
+              "primary": [
+                "Gift of Arthas"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Physical Damage",
+              "primary": [
+                "Elixir of Minor Force"
+              ],
+              "alternatives": [
+                "Bogling Root"
+              ]
+            },
+            {
+              "type": "Mana Regeneration",
+              "primary": [
+                "Greater Mageblood Elixir"
+              ],
+              "alternatives": [
+                "Elixir of Wicked Regeneration"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Mace / Staff",
+              "primary": [
+                "Dense Weightstone"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Polearm",
+              "primary": [
+                "Dense Sharpening Stone"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Stamina",
+              "primary": [
+                "Clam Linguine",
+                "Savory Turtle Stew"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Strength",
+              "primary": [
+                "Bear Bruscitti",
+                "Steaming Stag Steak"
+              ],
+              "alternatives": [
+                "Blessed Sunfruit"
+              ],
+              "note": "Blessed Sunfruit gives instant buff"
+            },
+            {
+              "type": "Movement Speed",
+              "primary": [
+                "Sweetpaw Jam"
+              ],
+              "alternatives": [],
+              "note": "Raid usage unconfirmed"
+            }
+          ]
+        },
+        {
+          "section": "Blasted Lands",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Blasted Lands",
+              "primary": [
+                "Lung Juice Cocktail"
+              ],
+              "alternatives": [
+                "Ground Scorpok Assay",
+                "R.O.I.D.S."
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Armor",
+              "primary": [
+                "Greater Stoneshield Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Rage",
+              "primary": [
+                "Mighty Rage Potion",
+                "Great Rage Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Damage",
+              "primary": [
+                "Caustic Smog Potion",
+                "Potion of Venomous Blood",
+                "Dragonfire Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Healing",
+              "primary": [
+                "Major Healing Potion",
+                "Major Discolored Healing Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Creature-Specific Damage",
+              "primary": [
+                "Potion of Demon Slaying",
+                "Potion of Beast Slaying"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Utility",
+              "primary": [
+                "Limited Invulnerability Potion",
+                "Swiftness Potion",
+                "Free Action Potion",
+                "Living Action Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Magic Protection",
+              "primary": [
+                "Greater Fire Protection Potion",
+                "Greater Frost Protection Potion",
+                "Greater Nature Protection Potion",
+                "Greater Shadow Protection Potion",
+                "Greater Arcane Protection Potion",
+                "Greater Holy Protection Potion"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Health Recovery",
+              "primary": [
+                "Major Healthstone",
+                "Whipper Root Tuber"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana Recovery",
+              "primary": [
+                "Dark Rune",
+                "Demonic Rune",
+                "Night Dragon's Breath"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Energy Recovery",
+              "primary": [
+                "Thistle Tea"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Target Dummy",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Target Dummy",
+              "primary": [
+                "Masterwork Target Dummy",
+                "Love Fool"
+              ],
+              "alternatives": [],
+              "note": "Love Fool is seasonal"
+            }
+          ]
+        },
+        {
+          "section": "Explosives",
+          "limitNote": "Shared 1-minute Cooldown",
+          "types": [
+            {
+              "type": "AoE Damage / Disorient",
+              "primary": [
+                "Dark Iron Bomb",
+                "Thorium Grenade",
+                "EZ-Thro Thorium Grenade"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "AoE Burst Damage",
+              "primary": [
+                "Goblin Sapper Charge",
+                "Dense Dynamite"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana Burn / Silence",
+              "primary": [
+                "Arcane Bomb",
+                "EZ-Thro Mana Bomb"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Special",
+          "limitNote": "Separate effects",
+          "types": [
+            {
+              "type": "Fire Damage Proc",
+              "primary": [
+                "Dragonbreath Chili"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Stamina (Drink)",
+              "primary": [
+                "Rumsey Rum Black Label",
+                "Warmed Rumsey Rum with Cream"
+              ],
+              "alternatives": [
+                "Gordok Green Grog",
+                "Rumsey Rum Dark"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Druid",
+      "spec": "Restoration",
+      "role": "Healer",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/druid/restoration/enchants-consumables-pve-healer",
+      "pageTitle": "Restoration Druid - Best Enchants & Consumables - Wowhead",
+      "fetchedAt": "2026-12-21T21:41:03.292Z",
+      "templateFormat": "per-category-detail-tables",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Mana",
+              "primary": [
+                "Flask of Distilled Wisdom"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Raid Zone (Stamina / Crit / Haste)",
+              "primary": [],
+              "alternatives": [
+                "Flask of Natural Aggression",
+                "Flask of Natural Swiftness"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Health & Armor",
+              "primary": [
+                "Elixir of the Phalanx"
+              ],
+              "alternatives": [
+                "Elixir of Greater Defense",
+                "Elixir of Greater Fortitude"
+              ]
+            },
+            {
+              "type": "Spirit / Intellect (no raid buff)",
+              "primary": [],
+              "alternatives": [
+                "Elixir of Greater Spirit",
+                "Elixir of the Sages"
+              ]
+            },
+            {
+              "type": "Spell Crit (2%)",
+              "primary": [
+                "Elixir of Sages",
+                "Elixir of the Owl",
+                "Elixir of the Whale"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana Regeneration",
+              "primary": [
+                "Greater Mageblood Elixir"
+              ],
+              "alternatives": [
+                "Elixir of Wicked Regeneration"
+              ]
+            },
+            {
+              "type": "Healing Power",
+              "primary": [
+                "Greater Cleric's Elixir"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Health Regeneration",
+              "primary": [],
+              "alternatives": [
+                "Troll's Blood Elixir"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Mana Regeneration",
+              "primary": [
+                "Lesser Mana Oil"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Throughput / Healing Power",
+              "primary": [],
+              "alternatives": [
+                "Wizard Oil"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Healing Power / Spirit",
+              "primary": [
+                "Sage's Tea",
+                "Wicked Smoothie"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana Recovery Food (stacks w/ drink)",
+              "primary": [],
+              "alternatives": [
+                "Festival Dumplings",
+                "Alterac Manna Biscuit"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Blasted Lands",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Spirit / Intellect",
+              "primary": [
+                "Gizzard Gum"
+              ],
+              "alternatives": [
+                "Cerebral Cortex Compound"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Mana",
+              "primary": [
+                "Major Mana Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Healing Power",
+              "primary": [],
+              "alternatives": [
+                "Major Mender's Potion"
+              ],
+              "note": "Not recommended over Major Mana Potion"
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Mana Recovery",
+              "primary": [
+                "Dark Rune",
+                "Demonic Rune"
+              ],
+              "alternatives": [
+                "Night Dragon's Breath"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Target Dummy",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Target Dummy",
+              "primary": [
+                "Masterwork Target Dummy"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Explosives",
+          "limitNote": "Shared 1-minute Cooldown",
+          "types": [
+            {
+              "type": "AoE Damage / Disorient",
+              "primary": [],
+              "alternatives": [
+                "EZ-Thro Dark Bomb"
+              ]
+            },
+            {
+              "type": "AoE Burst Damage",
+              "primary": [
+                "Goblin Sapper Charge"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Special",
+          "limitNote": "Separate effects",
+          "types": [
+            {
+              "type": "Spirit (Alcohol)",
+              "primary": [
+                "Kreeg's Stout Beatdown"
+              ],
+              "alternatives": [
+                "Mistletoe"
+              ]
+            },
+            {
+              "type": "Stamina (Alcohol)",
+              "primary": [
+                "Rumsey Rum Black Label"
+              ],
+              "alternatives": [
+                "Gordok Green Grog"
+              ]
+            },
+            {
+              "type": "Spirit (no Divine Spirit)",
+              "primary": [],
+              "alternatives": [
+                "Crystal Force"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Engineering Utility",
+          "limitNote": "Engineering / utility item",
+          "types": [
+            {
+              "type": "Utility / Mobility",
+              "primary": [],
+              "alternatives": [
+                "Gnomish Rocket Boots",
+                "Goblin Jumper Cables XL",
+                "SAF-T Teleport",
+                "Ultralight Goblin Glider"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Hunter",
+      "spec": "Beast Mastery",
+      "role": "DPS",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/hunter/beast-mastery/enchants-consumables-pve-dps",
+      "pageTitle": "Best Beast Mastery Hunter Enchants & Consumables in WoW: Forever - Wowhead",
+      "fetchedAt": "2026-12-21T21:41:06.472Z",
+      "templateFormat": "type-best-table",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Flasks",
+              "primary": [
+                "Flask of Natural Aggression",
+                "Flask of Distilled Wisdom"
+              ],
+              "alternatives": [],
+              "note": "Hyjal/Barrows vs Onyxia/Hyjal/Barrows"
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Agility",
+              "primary": [
+                "Elixir of the Mongoose"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Attack Power",
+              "primary": [
+                "Juju Might"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana Regeneration",
+              "primary": [
+                "Greater Mageblood Elixir"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Health",
+              "primary": [
+                "Elixir of Greater Fortitude"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Missing Class Buff Fallback",
+              "primary": [],
+              "alternatives": [
+                "Elixir of Greater Intellect",
+                "Elixir of Sages"
+              ],
+              "note": "When missing Mage/Priest buff (crit elixirs do not stack)"
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Weapon Buffs",
+              "primary": [
+                "Lesser Mana Oil"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Food",
+              "primary": [
+                "Flank au Poivre",
+                "Swiftstrike Steak"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Blasted Lands",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Agility",
+              "primary": [
+                "Ground Scorpok Assay"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Combat Potion",
+              "primary": [
+                "Major Frenzy Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana",
+              "primary": [
+                "Major Mana Potion"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Mana Recovery",
+              "primary": [
+                "Demonic Rune",
+                "Dark Rune"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Explosives",
+          "limitNote": "Shared 1-minute Cooldown",
+          "types": [
+            {
+              "type": "Explosives",
+              "primary": [
+                "Ez-Thro Dynamite II",
+                "Goblin Sapper Charge"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Special",
+          "limitNote": "Separate effects",
+          "types": [
+            {
+              "type": "Fire Damage Proc",
+              "primary": [
+                "Dragonbreath Chili"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Ammo",
+          "limitNote": "Equipped ammo slot",
+          "types": [
+            {
+              "type": "Arrows / Bullets",
+              "primary": [
+                "Swiftfeather Arrow",
+                "Swiftstrike Shot"
+              ],
+              "alternatives": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Hunter",
+      "spec": "Marksmanship",
+      "role": "DPS",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/hunter/marksmanship/enchants-consumables-pve-dps",
+      "pageTitle": "Best Marksmanship Hunter Enchants & Consumables in WoW: Forever - Wowhead",
+      "fetchedAt": "2026-12-21T21:41:09.591Z",
+      "templateFormat": "type-best-table",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Flasks",
+              "primary": [
+                "Flask of Natural Aggression",
+                "Flask of Distilled Wisdom"
+              ],
+              "alternatives": [],
+              "note": "Hyjal/Barrows vs Onyxia/Hyjal/Barrows"
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Agility",
+              "primary": [
+                "Elixir of the Mongoose"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Attack Power",
+              "primary": [
+                "Juju Might"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana Regeneration",
+              "primary": [
+                "Greater Mageblood Elixir"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Health",
+              "primary": [
+                "Elixir of Greater Fortitude"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Missing Class Buff Fallback",
+              "primary": [],
+              "alternatives": [
+                "Elixir of Greater Intellect",
+                "Elixir of Sages"
+              ],
+              "note": "When missing Mage/Priest buff (crit elixirs do not stack)"
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Weapon Buffs",
+              "primary": [
+                "Lesser Mana Oil"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Food",
+              "primary": [
+                "Flank au Poivre",
+                "Swiftstrike Steak"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Blasted Lands",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Agility",
+              "primary": [
+                "Ground Scorpok Assay"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Combat Potion",
+              "primary": [
+                "Major Frenzy Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana",
+              "primary": [
+                "Major Mana Potion"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Mana Recovery",
+              "primary": [
+                "Demonic Rune",
+                "Dark Rune"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Explosives",
+          "limitNote": "Shared 1-minute Cooldown",
+          "types": [
+            {
+              "type": "Explosives",
+              "primary": [
+                "Ez-Thro Dynamite II",
+                "Goblin Sapper Charge"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Special",
+          "limitNote": "Separate effects",
+          "types": [
+            {
+              "type": "Fire Damage Proc",
+              "primary": [
+                "Dragonbreath Chili"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Ammo",
+          "limitNote": "Equipped ammo slot",
+          "types": [
+            {
+              "type": "Arrows / Bullets",
+              "primary": [
+                "Swiftfeather Arrow",
+                "Swiftstrike Shot"
+              ],
+              "alternatives": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Hunter",
+      "spec": "Survival",
+      "role": "DPS",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/hunter/survival/enchants-consumables-pve-dps",
+      "pageTitle": "Best Survival Hunter Enchants & Consumables in WoW: Forever - Wowhead",
+      "fetchedAt": "2026-12-21T21:41:12.821Z",
+      "templateFormat": "type-best-table",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Flasks",
+              "primary": [
+                "Flask of Natural Aggression",
+                "Flask of Natural Precision",
+                "Flask of Distilled Wisdom"
+              ],
+              "alternatives": [],
+              "note": "Hyjal/Barrows vs Onyxia/Hyjal/Barrows"
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Agility",
+              "primary": [
+                "Elixir of the Mongoose"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Strength",
+              "primary": [
+                "Elixir of Greater Strength"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Attack Power",
+              "primary": [
+                "Juju Might"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana Regeneration",
+              "primary": [
+                "Greater Mageblood Elixir"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Health",
+              "primary": [
+                "Elixir of Greater Fortitude"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Missing Class Buff Fallback",
+              "primary": [],
+              "alternatives": [
+                "Elixir of Greater Intellect",
+                "Elixir of Sages"
+              ],
+              "note": "When missing Mage/Priest buff (crit elixirs do not stack)"
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Weapon Buffs",
+              "primary": [
+                "Elemental Sharpening Stone",
+                "Shadow Oil"
+              ],
+              "alternatives": [],
+              "note": "Elemental Sharpening Stone (MH/2H), Shadow Oil (OH)"
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Food",
+              "primary": [
+                "Flank au Poivre",
+                "Swiftstrike Steak"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Blasted Lands",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Agility",
+              "primary": [
+                "Ground Scorpok Assay"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Combat Potion",
+              "primary": [
+                "Major Frenzy Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana",
+              "primary": [
+                "Major Mana Potion"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Mana Recovery",
+              "primary": [
+                "Demonic Rune",
+                "Dark Rune"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Explosives",
+          "limitNote": "Shared 1-minute Cooldown",
+          "types": [
+            {
+              "type": "Explosives",
+              "primary": [
+                "Ez-Thro Dynamite II",
+                "Goblin Sapper Charge"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Special",
+          "limitNote": "Separate effects",
+          "types": [
+            {
+              "type": "Fire Damage Proc",
+              "primary": [
+                "Dragonbreath Chili"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Ammo",
+          "limitNote": "Equipped ammo slot",
+          "types": [
+            {
+              "type": "Arrows / Bullets",
+              "primary": [
+                "Swiftfeather Arrow",
+                "Swiftstrike Shot"
+              ],
+              "alternatives": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Mage",
+      "spec": "Arcane",
+      "role": "DPS",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/mage/arcane/enchants-consumables-pve-dps",
+      "pageTitle": "Arcane Mage Enchants & Consumables - WoW: Forever - Wowhead",
+      "fetchedAt": "2026-12-21T21:41:16.186Z",
+      "templateFormat": "single-raid-table",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Flask of Supreme Power"
+              ],
+              "alternatives": [],
+              "note": "+150 Spell Power"
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Spell Crit (2%, pick cheapest)",
+              "primary": [
+                "Elixir of Sages",
+                "Elixir of the Grizzly",
+                "Elixir of the Owl",
+                "Elixir of the Whale",
+                "Elixir of the Mongoose"
+              ],
+              "alternatives": [],
+              "note": "+2% Critical Strike Chance"
+            },
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Greater Arcane Elixir"
+              ],
+              "alternatives": [],
+              "note": "+35 Spell Power"
+            },
+            {
+              "type": "Mana Regeneration",
+              "primary": [
+                "Greater Mageblood Elixir"
+              ],
+              "alternatives": [],
+              "note": "+20 MP5"
+            },
+            {
+              "type": "Health & Armor",
+              "primary": [
+                "Elixir of the Phalanx"
+              ],
+              "alternatives": [
+                "Elixir of Greater Fortitude"
+              ]
+            },
+            {
+              "type": "Fire Spell Power",
+              "primary": [
+                "Elixir of Fire Power"
+              ],
+              "alternatives": [],
+              "note": "+10 Fire Spell Power"
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Wizard Oil"
+              ],
+              "alternatives": [],
+              "note": "+24 Spell Power"
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Lobster Stew",
+                "Baked Salmon"
+              ],
+              "alternatives": [],
+              "note": "+28 Spell Power"
+            }
+          ]
+        },
+        {
+          "section": "Blasted Lands",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Intellect",
+              "primary": [
+                "Cerebral Cortex Compound"
+              ],
+              "alternatives": [],
+              "note": "+25 Intellect"
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Mana",
+              "primary": [
+                "Major Mana Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Creature-Specific Damage (Elementals)",
+              "primary": [
+                "Potion of Elemental Purging"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Damage (Spell Power)",
+              "primary": [
+                "Major Spellblasting Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Utility",
+              "primary": [
+                "Limited Invulnerability Potion",
+                "Free Action Potion"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Mana Recovery (Mana Gems)",
+              "primary": [
+                "Mana Ruby"
+              ],
+              "alternatives": [
+                "Mana Citrine",
+                "Mana Jade",
+                "Mana Agate"
+              ]
+            },
+            {
+              "type": "Mana Recovery (Runes)",
+              "primary": [
+                "Dark Rune",
+                "Demonic Rune"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Health Recovery",
+              "primary": [
+                "Major Healthstone"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Explosives",
+          "limitNote": "Shared 1-minute Cooldown",
+          "types": [
+            {
+              "type": "AoE Burst Damage (Engineering)",
+              "primary": [
+                "Goblin Sapper Charge"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "AoE Damage (Dynamite)",
+              "primary": [
+                "Dense Dynamite",
+                "SAF-T Clever Dynamite"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "AoE Damage (Scroll)",
+              "primary": [
+                "Scroll of Greater Cryoblast"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Undead AoE Damage",
+              "primary": [
+                "Stratholme Holy Water"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Scrolls",
+          "limitNote": "Separate buff",
+          "types": [
+            {
+              "type": "Imbue Scroll",
+              "primary": [
+                "Scroll of Imbue Precision"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Armor",
+              "primary": [
+                "Scroll of Protection IV"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Intellect",
+              "primary": [
+                "Scroll of Cat Familiar"
+              ],
+              "alternatives": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Mage",
+      "spec": "Fire",
+      "role": "DPS",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/mage/fire/enchants-consumables-pve-dps",
+      "pageTitle": "Fire Mage Enchants & Consumables - WoW: Forever - Wowhead",
+      "fetchedAt": "2026-12-21T21:41:19.369Z",
+      "templateFormat": "single-raid-table",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Flask of Supreme Power"
+              ],
+              "alternatives": [],
+              "note": "+150 Spell Power"
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Spell Crit (2%, pick cheapest)",
+              "primary": [
+                "Elixir of Sages",
+                "Elixir of the Grizzly",
+                "Elixir of the Owl",
+                "Elixir of the Whale",
+                "Elixir of the Mongoose"
+              ],
+              "alternatives": [],
+              "note": "+2% Critical Strike Chance"
+            },
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Greater Arcane Elixir"
+              ],
+              "alternatives": [],
+              "note": "+35 Spell Power"
+            },
+            {
+              "type": "Mana Regeneration",
+              "primary": [
+                "Greater Mageblood Elixir"
+              ],
+              "alternatives": [],
+              "note": "+20 MP5"
+            },
+            {
+              "type": "Health & Armor",
+              "primary": [
+                "Elixir of the Phalanx"
+              ],
+              "alternatives": [
+                "Elixir of Greater Fortitude"
+              ]
+            },
+            {
+              "type": "Fire Spell Power",
+              "primary": [
+                "Elixir of Fire Power"
+              ],
+              "alternatives": [],
+              "note": "+10 Fire Spell Power"
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Wizard Oil"
+              ],
+              "alternatives": [],
+              "note": "+24 Spell Power"
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Lobster Stew",
+                "Baked Salmon"
+              ],
+              "alternatives": [],
+              "note": "+28 Spell Power"
+            }
+          ]
+        },
+        {
+          "section": "Blasted Lands",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Intellect",
+              "primary": [
+                "Cerebral Cortex Compound"
+              ],
+              "alternatives": [],
+              "note": "+25 Intellect"
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Mana",
+              "primary": [
+                "Major Mana Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Creature-Specific Damage (Elementals)",
+              "primary": [
+                "Potion of Elemental Purging"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Damage (Spell Power)",
+              "primary": [
+                "Major Spellblasting Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Utility",
+              "primary": [
+                "Limited Invulnerability Potion",
+                "Free Action Potion"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Mana Recovery (Mana Gems)",
+              "primary": [
+                "Mana Ruby"
+              ],
+              "alternatives": [
+                "Mana Citrine",
+                "Mana Jade",
+                "Mana Agate"
+              ]
+            },
+            {
+              "type": "Mana Recovery (Runes)",
+              "primary": [
+                "Dark Rune",
+                "Demonic Rune"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Health Recovery",
+              "primary": [
+                "Major Healthstone"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Explosives",
+          "limitNote": "Shared 1-minute Cooldown",
+          "types": [
+            {
+              "type": "AoE Burst Damage (Engineering)",
+              "primary": [
+                "Goblin Sapper Charge"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "AoE Damage (Dynamite)",
+              "primary": [
+                "Dense Dynamite",
+                "SAF-T Clever Dynamite"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "AoE Damage (Scroll)",
+              "primary": [
+                "Scroll of Greater Cryoblast"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Undead AoE Damage",
+              "primary": [
+                "Stratholme Holy Water"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Scrolls",
+          "limitNote": "Separate buff",
+          "types": [
+            {
+              "type": "Imbue Scroll",
+              "primary": [
+                "Scroll of Imbue Greater Flame"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Armor",
+              "primary": [
+                "Scroll of Protection IV"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Intellect",
+              "primary": [
+                "Scroll of Cat Familiar"
+              ],
+              "alternatives": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Mage",
+      "spec": "Frost",
+      "role": "DPS",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/mage/frost/enchants-consumables-pve-dps",
+      "pageTitle": "Frost Mage Enchants & Consumables - WoW: Forever - Wowhead",
+      "fetchedAt": "2026-12-21T21:41:22.190Z",
+      "templateFormat": "single-raid-table",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Flask of Supreme Power"
+              ],
+              "alternatives": [],
+              "note": "+150 Spell Power"
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Spell Crit (2%, pick cheapest)",
+              "primary": [
+                "Elixir of Sages",
+                "Elixir of the Grizzly",
+                "Elixir of the Owl",
+                "Elixir of the Whale",
+                "Elixir of the Mongoose"
+              ],
+              "alternatives": [],
+              "note": "+2% Critical Strike Chance"
+            },
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Greater Arcane Elixir"
+              ],
+              "alternatives": [],
+              "note": "+35 Spell Power"
+            },
+            {
+              "type": "Mana Regeneration",
+              "primary": [
+                "Greater Mageblood Elixir"
+              ],
+              "alternatives": [],
+              "note": "+20 MP5"
+            },
+            {
+              "type": "Health & Armor",
+              "primary": [
+                "Elixir of the Phalanx"
+              ],
+              "alternatives": [
+                "Elixir of Greater Fortitude"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Wizard Oil"
+              ],
+              "alternatives": [],
+              "note": "+24 Spell Power"
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Lobster Stew",
+                "Baked Salmon"
+              ],
+              "alternatives": [],
+              "note": "+28 Spell Power"
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Mana",
+              "primary": [
+                "Major Mana Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Damage (Spell Power)",
+              "primary": [
+                "Major Spellblasting Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Utility",
+              "primary": [
+                "Limited Invulnerability Potion",
+                "Free Action Potion",
+                "Swiftness Potion",
+                "Invisibility Potion"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Mana Recovery (Mana Gems)",
+              "primary": [
+                "Mana Ruby"
+              ],
+              "alternatives": [
+                "Mana Citrine",
+                "Mana Jade",
+                "Mana Agate"
+              ]
+            },
+            {
+              "type": "Mana Recovery (Runes)",
+              "primary": [
+                "Dark Rune",
+                "Demonic Rune"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Health Recovery",
+              "primary": [
+                "Major Healthstone"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Explosives",
+          "limitNote": "Shared 1-minute Cooldown",
+          "types": [
+            {
+              "type": "AoE Burst Damage (Engineering)",
+              "primary": [
+                "Goblin Sapper Charge"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "AoE Damage (Dynamite)",
+              "primary": [
+                "Dense Dynamite",
+                "SAF-T Clever Dynamite"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "AoE Damage (Scroll)",
+              "primary": [
+                "Scroll of Greater Cryoblast"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Undead AoE Damage",
+              "primary": [
+                "Stratholme Holy Water"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Scrolls",
+          "limitNote": "Separate buff",
+          "types": [
+            {
+              "type": "Imbue Scroll",
+              "primary": [
+                "Scroll of Imbue Greater Frost"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Armor",
+              "primary": [
+                "Scroll of Protection IV"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Intellect",
+              "primary": [
+                "Scroll of Cat Familiar"
+              ],
+              "alternatives": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Paladin",
+      "spec": "Holy",
+      "role": "Healer",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/paladin/holy/enchants-consumables-pve-healer",
+      "pageTitle": "Holy Paladin Enchants & Consumables - WoW: Forever - Wowhead",
+      "fetchedAt": "2026-12-21T21:41:25.249Z",
+      "templateFormat": "type-best-table",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Flasks",
+              "primary": [
+                "Flask of Distilled Wisdom"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Healing Power",
+              "primary": [
+                "Greater Cleric's Elixir"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana Regeneration",
+              "primary": [
+                "Greater Mageblood Elixir"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Spell Crit (2%)",
+              "primary": [
+                "Elixir of the Owl"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Weapon Buffs",
+              "primary": [
+                "Lesser Mana Oil"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Food",
+              "primary": [
+                "Sage's Tea"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Potions",
+              "primary": [
+                "Major Mana Potion"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Runes",
+              "primary": [
+                "Dark Rune",
+                "Demonic Rune"
+              ],
+              "alternatives": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Paladin",
+      "spec": "Protection",
+      "role": "Tank",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/paladin/protection/enchants-consumables-pve-tank",
+      "pageTitle": "Protection Paladin Best Enchants & Consumables - WoW: Forever - Wowhead",
+      "fetchedAt": "2026-12-21T21:41:28.099Z",
+      "templateFormat": "buff-and-combat-tables",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Health",
+              "primary": [
+                "Flask of the Titans"
+              ],
+              "alternatives": [
+                "Flask of Natural Precision"
+              ]
+            },
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Flask of Supreme Power"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Magic Resistance",
+              "primary": [
+                "Flask of Chromatic Resistance"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Greater Arcane Elixir"
+              ],
+              "alternatives": [
+                "Arcane Elixir"
+              ]
+            },
+            {
+              "type": "Holy Power",
+              "primary": [
+                "Elixir of Holy Power"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Strength",
+              "primary": [
+                "Juju Power"
+              ],
+              "alternatives": [
+                "Elixir of Greater Strength",
+                "Elixir of the Grizzly"
+              ]
+            },
+            {
+              "type": "Agility",
+              "primary": [
+                "Elixir of the Mongoose"
+              ],
+              "alternatives": [
+                "Elixir of Greater Agility",
+                "Elixir of Cunning"
+              ]
+            },
+            {
+              "type": "Attack Power",
+              "primary": [
+                "Juju Might"
+              ],
+              "alternatives": [
+                "Winterfall Firewater",
+                "Distilled Firewater"
+              ]
+            },
+            {
+              "type": "Health",
+              "primary": [
+                "Elixir of the Phalanx"
+              ],
+              "alternatives": [
+                "Elixir of Greater Fortitude"
+              ]
+            },
+            {
+              "type": "Armor",
+              "primary": [
+                "Elixir of the Phalanx"
+              ],
+              "alternatives": [
+                "Elixir of Greater Defense"
+              ]
+            },
+            {
+              "type": "Enemy Damage Taken",
+              "primary": [
+                "Gift of Arthas"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Physical Damage",
+              "primary": [
+                "Elixir of Minor Force"
+              ],
+              "alternatives": [
+                "Bogling Root"
+              ]
+            },
+            {
+              "type": "Mana Regeneration",
+              "primary": [
+                "Greater Mageblood Elixir"
+              ],
+              "alternatives": [
+                "Elixir of Wicked Regeneration"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Damage/Threat",
+              "primary": [
+                "Frost Oil",
+                "Shadow Oil"
+              ],
+              "alternatives": [
+                "Wizard Oil"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Stamina",
+              "primary": [
+                "Clam Linguine",
+                "Savory Turtle Stew"
+              ],
+              "alternatives": [
+                "Undermine Clam Chowder",
+                "Spider Sausage"
+              ]
+            },
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Lobster Stew",
+                "Baked Salmon"
+              ],
+              "alternatives": [
+                "Spotted Yellowtail"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Blasted Lands",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Blasted Lands",
+              "primary": [
+                "Lung Juice Cocktail"
+              ],
+              "alternatives": [
+                "Ground Scorpok Assay",
+                "R.O.I.D.S."
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Armor",
+              "primary": [
+                "Greater Stoneshield Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana",
+              "primary": [
+                "Major Mana Potion",
+                "Restored Mana Potion",
+                "Major Rejuvenation Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Damage",
+              "primary": [
+                "Major Spellblasting Potion",
+                "Caustic Smog Potion",
+                "Potion of Venomous Blood",
+                "Dragonfire Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Healing",
+              "primary": [
+                "Major Healing Potion",
+                "Major Discolored Healing Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Creature-Specific Damage",
+              "primary": [
+                "Potion of Demon Slaying",
+                "Potion of Beast Slaying"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Utility",
+              "primary": [
+                "Limited Invulnerability Potion",
+                "Swiftness Potion",
+                "Free Action Potion",
+                "Living Action Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Magic Protection",
+              "primary": [
+                "Greater Fire Protection Potion",
+                "Greater Frost Protection Potion",
+                "Greater Nature Protection Potion",
+                "Greater Shadow Protection Potion",
+                "Greater Arcane Protection Potion",
+                "Greater Holy Protection Potion"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Health Recovery",
+              "primary": [
+                "Major Healthstone",
+                "Tea with Sugar",
+                "Whipper Root Tuber"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana Recovery",
+              "primary": [
+                "Dark Rune",
+                "Demonic Rune",
+                "Tea with Sugar",
+                "Night Dragon's Breath"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Target Dummy",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Target Dummy",
+              "primary": [
+                "Masterwork Target Dummy",
+                "Love Fool"
+              ],
+              "alternatives": [],
+              "note": "Love Fool is seasonal"
+            }
+          ]
+        },
+        {
+          "section": "Explosives",
+          "limitNote": "Shared 1-minute Cooldown",
+          "types": [
+            {
+              "type": "AoE Damage / Disorient",
+              "primary": [
+                "Dark Iron Bomb",
+                "Thorium Grenade",
+                "EZ-Thro Thorium Grenade"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "AoE Burst Damage",
+              "primary": [
+                "Goblin Sapper Charge",
+                "Dense Dynamite",
+                "SAF-T Clever Dynamite"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana Burn / Silence",
+              "primary": [
+                "Arcane Bomb",
+                "EZ-Thro Mana Bomb"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Special",
+          "limitNote": "Separate effects",
+          "types": [
+            {
+              "type": "Fire Damage Proc",
+              "primary": [
+                "Dragonbreath Chili"
+              ],
+              "alternatives": [],
+              "note": "Scales with Spell Power"
+            },
+            {
+              "type": "Stamina (Drink)",
+              "primary": [
+                "Rumsey Rum Black Label",
+                "Warmed Rumsey Rum with Cream"
+              ],
+              "alternatives": [
+                "Gordok Green Grog",
+                "Rumsey Rum Dark"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Paladin",
+      "spec": "Retribution",
+      "role": "DPS",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/paladin/retribution/enchants-consumables-pve-dps",
+      "pageTitle": "Retribution Paladin Enchants & Consumables - WoW: Forever - Wowhead",
+      "fetchedAt": "2026-12-21T21:41:31.401Z",
+      "templateFormat": "type-best-table",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Flasks",
+              "primary": [
+                "Flask of Supreme Power"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Holy Power",
+              "primary": [
+                "Elixir of Holy Power"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Greater Arcane Elixir"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Spell Crit (2%)",
+              "primary": [
+                "Elixir of the Mongoose"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Health & Armor",
+              "primary": [
+                "Elixir of the Phalanx"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Strength",
+              "primary": [
+                "Juju Power"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Attack Power",
+              "primary": [
+                "Juju Might",
+                "Winterfall Firewater"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Weapon Buffs",
+              "primary": [
+                "Shadow Oil",
+                "Brilliant Wizard Oil"
+              ],
+              "alternatives": [],
+              "note": "Shadow Oil (ST), Brilliant Wizard Oil (AoE)"
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Food",
+              "primary": [
+                "Lobster Stew",
+                "Baked Salmon"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Blasted Lands",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Blasted Lands (Priority Order)",
+              "primary": [
+                "R.O.I.D.S."
+              ],
+              "alternatives": [
+                "Ground Scorpok Assay",
+                "Cerebral Cortex Compound"
+              ],
+              "note": "R.O.I.D.S. first, Ground Scorpok Assay second, Cerebral Cortex Compound last"
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Combat Potion",
+              "primary": [
+                "Major Spellblasting Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Health Potion",
+              "primary": [
+                "Major Healing Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana Potion",
+              "primary": [
+                "Major Mana Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Utility Potions",
+              "primary": [
+                "Limited Invulnerability Potion",
+                "Free Action Potion"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Mana Recovery",
+              "primary": [
+                "Demonic Rune",
+                "Dark Rune"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Special",
+          "limitNote": "Separate effects",
+          "types": [
+            {
+              "type": "Stamina (Drink)",
+              "primary": [
+                "Rumsey Rum Black Label",
+                "Gordok Green Grog"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Fire Damage Proc",
+              "primary": [
+                "Dragonbreath Chili"
+              ],
+              "alternatives": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Priest",
+      "spec": "Discipline",
+      "role": "Healer",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/priest/discipline/enchants-consumables-pve-healer",
+      "pageTitle": "Discipline Priest Enchants & Consumables - WoW: Forever - Wowhead",
+      "fetchedAt": "2026-12-21T21:41:34.624Z",
+      "templateFormat": "type-best-alternative-table",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Flasks",
+              "primary": [
+                "Flask of Distilled Wisdom"
+              ],
+              "alternatives": [
+                "Flask of Natural Aggression"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Healing Power",
+              "primary": [
+                "Greater Cleric's Elixir"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana Regeneration",
+              "primary": [
+                "Greater Mageblood Elixir"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Spell Crit (2%)",
+              "primary": [
+                "Elixir of the Whale"
+              ],
+              "alternatives": [
+                "Elixir of Sages",
+                "Elixir of the Owl"
+              ],
+              "note": "Crit unique between Whale, Sages, and Owl (use only one)"
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Weapon Buffs",
+              "primary": [
+                "Lesser Mana Oil"
+              ],
+              "alternatives": [
+                "Lesser Wizard Oil"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Food",
+              "primary": [
+                "Sage's Tea"
+              ],
+              "alternatives": [
+                "Wicked Smoothie"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Potions",
+              "primary": [
+                "Major Mana Potion"
+              ],
+              "alternatives": [
+                "Major Mender's Potion"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Runes",
+              "primary": [
+                "Dark Rune",
+                "Demonic Rune"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Special",
+          "limitNote": "Separate effects",
+          "types": [
+            {
+              "type": "Spirit / Stamina (Alcohol)",
+              "primary": [
+                "Kreeg's Stout Beatdown"
+              ],
+              "alternatives": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Priest",
+      "spec": "Holy",
+      "role": "Healer",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/priest/holy/enchants-consumables-pve-healer",
+      "pageTitle": "Holy Priest Enchants & Consumables - Forever - Wowhead",
+      "fetchedAt": "2026-12-21T21:41:37.493Z",
+      "templateFormat": "type-best-alternative-table",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Flasks",
+              "primary": [
+                "Flask of Distilled Wisdom"
+              ],
+              "alternatives": [
+                "Flask of Natural Aggression"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Healing Power",
+              "primary": [
+                "Greater Cleric's Elixir"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana Regeneration",
+              "primary": [
+                "Greater Mageblood Elixir"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Spell Crit (2%)",
+              "primary": [
+                "Elixir of the Whale"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Weapon Buffs",
+              "primary": [
+                "Lesser Mana Oil"
+              ],
+              "alternatives": [
+                "Lesser Wizard Oil"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Food",
+              "primary": [
+                "Sage's Tea"
+              ],
+              "alternatives": [
+                "Wicked Smoothie"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Potions",
+              "primary": [
+                "Major Mana Potion"
+              ],
+              "alternatives": [
+                "Major Mender's Potion"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Runes",
+              "primary": [
+                "Dark Rune",
+                "Demonic Rune"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Special",
+          "limitNote": "Separate effects",
+          "types": [
+            {
+              "type": "Spirit / Stamina (Alcohol)",
+              "primary": [
+                "Kreeg's Stout Beatdown"
+              ],
+              "alternatives": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Priest",
+      "spec": "Shadow",
+      "role": "DPS",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/priest/shadow/enchants-consumables-pve-dps",
+      "pageTitle": "Best Enchants & Consumables for Shadow Priests in WoW: Forever - Wowhead",
+      "fetchedAt": "2026-12-21T21:41:40.057Z",
+      "templateFormat": "type-best-table",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Flasks",
+              "primary": [
+                "Flask of Supreme Power"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Spell Crit (2%)",
+              "primary": [
+                "Elixir of the Owl"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Greater Arcane Elixir"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana Regeneration",
+              "primary": [
+                "Greater Mageblood Elixir"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Health & Armor",
+              "primary": [
+                "Elixir of Greater Fortitude"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Shadow Power",
+              "primary": [
+                "Elixir of Shadow Power"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Weapon Buffs",
+              "primary": [
+                "Wizard Oil"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Food",
+              "primary": [
+                "Lobster Stew",
+                "Baked Salmon"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Drink",
+              "primary": [
+                "Enriched Manna Biscuit",
+                "Conjured Crystal Water"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Health Potion",
+              "primary": [
+                "Major Healing Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana Potion",
+              "primary": [
+                "Major Mana Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Combat Potion",
+              "primary": [
+                "Major Spellblasting Potion"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Rune",
+              "primary": [
+                "Dark Rune",
+                "Demonic Rune"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Explosives",
+          "limitNote": "Shared 1-minute Cooldown",
+          "types": [
+            {
+              "type": "Explosives",
+              "primary": [
+                "Dense Dynamite",
+                "SAF-T Clever Dynamite"
+              ],
+              "alternatives": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Rogue",
+      "spec": "Assassination",
+      "role": "DPS",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/rogue/assassination/enchants-consumables-pve-dps",
+      "pageTitle": "Assassination Enchants & Consumables - WoW: Forever - Wowhead",
+      "fetchedAt": "2026-12-21T21:41:42.480Z",
+      "templateFormat": "type-best-table",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Flasks",
+              "primary": [
+                "Flask of Natural Precision",
+                "Flask of Natural Aggression",
+                "Flask of Natural Accuracy",
+                "Flask of Natural Swiftness",
+                "Flask of the Titans"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Agility",
+              "primary": [
+                "Elixir of the Mongoose",
+                "Elixir of Greater Agility"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Strength",
+              "primary": [
+                "Juju Power",
+                "Elixir of Greater Strength"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Attack Power",
+              "primary": [
+                "Juju Might",
+                "Winterfall Firewater",
+                "Distilled Firewater"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Stamina",
+              "primary": [
+                "Elixir of Greater Fortitude",
+                "Elixir of the Phalanx"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Poisons (MH Instant / OH Deadly)",
+              "primary": [
+                "Instant Poison VI",
+                "Deadly Poison IV"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Food",
+              "primary": [
+                "Poached Sunscale Salmon",
+                "Mightfish Steak",
+                "Flank au Poivre",
+                "Swiftstrike Steak"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Blasted Lands",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Blasted Lands",
+              "primary": [
+                "Ground Scorpok Assay",
+                "R.O.I.D.S."
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Potions",
+              "primary": [
+                "Major Frenzy Potion",
+                "Dragonfire Potion",
+                "Caustic Smog Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Additional Potions",
+              "primary": [
+                "Potion of Beast Slaying",
+                "Potion of Demon Slaying",
+                "Greater Nature Protection Potion",
+                "Greater Shadow Protection Potion",
+                "Free Action Potion"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Energy Regeneration",
+              "primary": [
+                "Thistle Tea"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Explosives",
+          "limitNote": "Shared 1-minute Cooldown",
+          "types": [
+            {
+              "type": "Explosives",
+              "primary": [
+                "SAF-T Clever Dynamite",
+                "Dense Dynamite",
+                "Goblin Sapper Charge"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Special",
+          "limitNote": "Separate effects",
+          "types": [
+            {
+              "type": "Fire Damage Proc",
+              "primary": [
+                "Dragonbreath Chili"
+              ],
+              "alternatives": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Rogue",
+      "spec": "Combat",
+      "role": "DPS",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/rogue/combat/enchants-consumables-pve-dps",
+      "pageTitle": "Combat Rogue DPS Enchants and Consumables - WoW: Forever - Wowhead",
+      "fetchedAt": "2026-12-21T21:41:45.788Z",
+      "templateFormat": "type-best-table",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Flasks",
+              "primary": [
+                "Flask of Natural Precision",
+                "Flask of Natural Aggression",
+                "Flask of Natural Accuracy",
+                "Flask of Natural Swiftness",
+                "Flask of the Titans"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Agility",
+              "primary": [
+                "Elixir of the Mongoose",
+                "Elixir of Greater Agility"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Strength",
+              "primary": [
+                "Juju Power",
+                "Elixir of Greater Strength"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Attack Power",
+              "primary": [
+                "Juju Might",
+                "Winterfall Firewater",
+                "Distilled Firewater"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Stamina",
+              "primary": [
+                "Elixir of Greater Fortitude",
+                "Elixir of the Phalanx"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Poisons (MH Instant / OH Deadly)",
+              "primary": [
+                "Instant Poison VI",
+                "Deadly Poison IV"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Food",
+              "primary": [
+                "Poached Sunscale Salmon",
+                "Mightfish Steak",
+                "Flank au Poivre",
+                "Swiftstrike Steak"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Blasted Lands",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Blasted Lands",
+              "primary": [
+                "Ground Scorpok Assay",
+                "R.O.I.D.S."
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Potions",
+              "primary": [
+                "Major Frenzy Potion",
+                "Dragonfire Potion",
+                "Caustic Smog Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Additional Potions",
+              "primary": [
+                "Potion of Beast Slaying",
+                "Potion of Demon Slaying",
+                "Greater Nature Protection Potion",
+                "Greater Shadow Protection Potion",
+                "Free Action Potion"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Energy Regeneration",
+              "primary": [
+                "Thistle Tea"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Explosives",
+          "limitNote": "Shared 1-minute Cooldown",
+          "types": [
+            {
+              "type": "Explosives",
+              "primary": [
+                "SAF-T Clever Dynamite",
+                "Dense Dynamite",
+                "Goblin Sapper Charge"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Special",
+          "limitNote": "Separate effects",
+          "types": [
+            {
+              "type": "Fire Damage Proc",
+              "primary": [
+                "Dragonbreath Chili"
+              ],
+              "alternatives": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Rogue",
+      "spec": "Subtlety",
+      "role": "DPS",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/rogue/subtlety/enchants-consumables-pve-dps",
+      "pageTitle": "Subtlety Rogue Enchants and Consumables - WoW: Forever - Wowhead",
+      "fetchedAt": "2026-12-21T21:41:48.406Z",
+      "templateFormat": "type-best-table",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Flasks",
+              "primary": [
+                "Flask of Natural Precision",
+                "Flask of Natural Aggression",
+                "Flask of Natural Accuracy",
+                "Flask of Natural Swiftness",
+                "Flask of the Titans"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Agility",
+              "primary": [
+                "Elixir of the Mongoose",
+                "Elixir of Greater Agility"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Strength",
+              "primary": [
+                "Juju Power",
+                "Elixir of Greater Strength"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Attack Power",
+              "primary": [
+                "Juju Might",
+                "Winterfall Firewater",
+                "Distilled Firewater"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Stamina",
+              "primary": [
+                "Elixir of Greater Fortitude",
+                "Elixir of the Phalanx"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Poisons (MH Instant / OH Deadly)",
+              "primary": [
+                "Instant Poison VI",
+                "Deadly Poison IV"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Food",
+              "primary": [
+                "Poached Sunscale Salmon",
+                "Mightfish Steak",
+                "Flank au Poivre",
+                "Swiftstrike Steak"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Blasted Lands",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Blasted Lands",
+              "primary": [
+                "Ground Scorpok Assay",
+                "R.O.I.D.S."
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Potions",
+              "primary": [
+                "Major Frenzy Potion",
+                "Dragonfire Potion",
+                "Caustic Smog Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Additional Potions",
+              "primary": [
+                "Potion of Beast Slaying",
+                "Potion of Demon Slaying",
+                "Greater Nature Protection Potion",
+                "Greater Shadow Protection Potion",
+                "Free Action Potion"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Energy Regeneration",
+              "primary": [
+                "Thistle Tea"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Explosives",
+          "limitNote": "Shared 1-minute Cooldown",
+          "types": [
+            {
+              "type": "Explosives",
+              "primary": [
+                "SAF-T Clever Dynamite",
+                "Dense Dynamite",
+                "Goblin Sapper Charge"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Special",
+          "limitNote": "Separate effects",
+          "types": [
+            {
+              "type": "Fire Damage Proc",
+              "primary": [
+                "Dragonbreath Chili"
+              ],
+              "alternatives": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Shaman",
+      "spec": "Elemental",
+      "role": "DPS",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/shaman/elemental/enchants-consumables-pve-dps",
+      "pageTitle": "Elemental Shaman Enchants & Consumables - WoW: Forever - Wowhead",
+      "fetchedAt": "2026-12-21T21:41:51.714Z",
+      "templateFormat": "type-best-table",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Flasks",
+              "primary": [
+                "Flask of Supreme Power"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Spell Power Elixir",
+              "primary": [
+                "Greater Arcane Elixir"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Nature Power Elixir",
+              "primary": [
+                "Elixir of Nature Power"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Fire Power Elixir",
+              "primary": [
+                "Elixir of Fire Power"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Spell Crit (2%)",
+              "primary": [
+                "Cheapest 2% Crit Elixir (Owl / Sages / Whale / Mongoose / Grizzly)"
+              ],
+              "alternatives": [],
+              "note": "Primary stats do NOT stack with class buffs"
+            },
+            {
+              "type": "Mana Regeneration",
+              "primary": [
+                "Greater Mageblood Elixir"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Intellect Elixir",
+              "primary": [
+                "Elixir of Greater Intellect"
+              ],
+              "alternatives": [],
+              "note": "Does not stack with Arcane Intellect / Divine Spirit"
+            },
+            {
+              "type": "Spirit Elixir",
+              "primary": [
+                "Elixir of Greater Spirit"
+              ],
+              "alternatives": [],
+              "note": "Does not stack with Arcane Intellect / Divine Spirit"
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Weapon Buffs",
+              "primary": [
+                "Wizard Oil"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Food",
+              "primary": [
+                "Baked Salmon",
+                "Lobster Stew"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Blasted Lands",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Blasted Lands",
+              "primary": [
+                "Cerebral Cortex Compound"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Damage (Spell Power)",
+              "primary": [
+                "Major Spellblasting Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana",
+              "primary": [
+                "Major Mana Potion"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Mana Recovery",
+              "primary": [
+                "Demonic Rune"
+              ],
+              "alternatives": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Shaman",
+      "spec": "Enhancement",
+      "role": "DPS",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/shaman/enhancement/enchants-consumables-pve-dps",
+      "pageTitle": "Enhancement Shaman Enchants & Consumables - WoW: Forever - Wowhead",
+      "fetchedAt": "2026-12-21T21:41:55.178Z",
+      "templateFormat": "type-best-table",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Flasks",
+              "primary": [
+                "Flask of Supreme Power"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Agility / Crit",
+              "primary": [
+                "Elixir of the Mongoose"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Strength",
+              "primary": [
+                "Elixir of Greater Strength",
+                "Juju Power"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Greater Arcane Elixir"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Health & Armor",
+              "primary": [
+                "Elixir of the Phalanx"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana Regeneration",
+              "primary": [
+                "Greater Mageblood Elixir"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Attack Power Consumable",
+              "primary": [
+                "Winterfall Firewater",
+                "Distilled Firewater",
+                "Juju Might"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Specific Damage Consumable",
+              "primary": [
+                "Elixir of Nature Power",
+                "Elixir of Fire Power",
+                "Elixir of Shadow Power"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Weapon Buffs",
+              "primary": [
+                "Shadow Oil"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Food",
+              "primary": [
+                "Bat Hachee"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Blasted Lands",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Blasted Lands",
+              "primary": [
+                "R.O.I.D.S."
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Resource Potion",
+              "primary": [
+                "Major Mana Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana",
+              "primary": [
+                "Major Mana Potion"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Mana Recovery",
+              "primary": [
+                "Demonic Rune",
+                "Dark Rune"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Special",
+          "limitNote": "Separate effects",
+          "types": [
+            {
+              "type": "Fire Damage Proc",
+              "primary": [
+                "Dragonbreath Chili"
+              ],
+              "alternatives": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Shaman",
+      "spec": "Restoration",
+      "role": "Healer",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/shaman/restoration/enchants-consumables-pve-healer",
+      "pageTitle": "Restoration Shaman Enchants & Consumables - WoW: Forever - Wowhead",
+      "fetchedAt": "2026-12-21T21:41:58.853Z",
+      "templateFormat": "per-category-detail-tables",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Mana",
+              "primary": [
+                "Flask of Distilled Wisdom"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Raid Zone (Stamina / Crit / Haste)",
+              "primary": [],
+              "alternatives": [
+                "Flask of Natural Aggression",
+                "Flask of Natural Swiftness"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Health & Armor",
+              "primary": [
+                "Elixir of the Phalanx"
+              ],
+              "alternatives": [
+                "Elixir of Greater Defense",
+                "Elixir of Greater Fortitude"
+              ]
+            },
+            {
+              "type": "Spirit / Intellect (no raid buff)",
+              "primary": [],
+              "alternatives": [
+                "Elixir of Greater Spirit",
+                "Elixir of the Sages"
+              ]
+            },
+            {
+              "type": "Spell Crit (2%)",
+              "primary": [
+                "Elixir of Sages",
+                "Elixir of the Owl",
+                "Elixir of the Whale"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana Regeneration",
+              "primary": [
+                "Greater Mageblood Elixir"
+              ],
+              "alternatives": [
+                "Elixir of Wicked Regeneration"
+              ]
+            },
+            {
+              "type": "Healing Power",
+              "primary": [
+                "Greater Cleric's Elixir"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Health Regeneration",
+              "primary": [],
+              "alternatives": [
+                "Troll's Blood Elixir"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Mana Regeneration",
+              "primary": [
+                "Lesser Mana Oil"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Throughput / Healing Power",
+              "primary": [],
+              "alternatives": [
+                "Wizard Oil"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Healing Power / Spirit",
+              "primary": [
+                "Sage's Tea",
+                "Wicked Smoothie"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana Recovery Food (stacks w/ drink)",
+              "primary": [],
+              "alternatives": [
+                "Festival Dumplings",
+                "Alterac Manna Biscuit"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Blasted Lands",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Spirit / Intellect",
+              "primary": [
+                "Gizzard Gum"
+              ],
+              "alternatives": [
+                "Cerebral Cortex Compound"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Mana",
+              "primary": [
+                "Major Mana Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Healing Power",
+              "primary": [],
+              "alternatives": [
+                "Major Mender's Potion"
+              ],
+              "note": "Not recommended over Major Mana Potion"
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Mana Recovery",
+              "primary": [
+                "Dark Rune",
+                "Demonic Rune"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Target Dummy",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Target Dummy",
+              "primary": [
+                "Masterwork Target Dummy"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Explosives",
+          "limitNote": "Shared 1-minute Cooldown",
+          "types": [
+            {
+              "type": "AoE Damage / Disorient",
+              "primary": [],
+              "alternatives": [
+                "EZ-Thro Dark Bomb"
+              ]
+            },
+            {
+              "type": "AoE Burst Damage",
+              "primary": [
+                "Goblin Sapper Charge"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Special",
+          "limitNote": "Separate effects",
+          "types": [
+            {
+              "type": "Spirit (Alcohol)",
+              "primary": [
+                "Kreeg's Stout Beatdown"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Stamina (Alcohol)",
+              "primary": [
+                "Rumsey Rum Black Label"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Engineering Utility",
+          "limitNote": "Engineering / utility item",
+          "types": [
+            {
+              "type": "Utility / Mobility",
+              "primary": [],
+              "alternatives": [
+                "Gnomish Rocket Boots",
+                "Goblin Jumper Cables XL",
+                "SAF-T Teleport",
+                "Ultralight Goblin Glider"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Warlock",
+      "spec": "Affliction",
+      "role": "DPS",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/warlock/affliction/enchants-consumables-pve-dps",
+      "pageTitle": "Best Enchants & Consumables for Affliction Warlocks in WoW: Forever - Wowhead",
+      "fetchedAt": "2026-12-21T21:42:02.625Z",
+      "templateFormat": "tiered-raid-tables",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Flask of Supreme Power"
+              ],
+              "alternatives": [],
+              "note": "Core raid"
+            },
+            {
+              "type": "Situational (Resistance / Health / Mana)",
+              "primary": [],
+              "alternatives": [
+                "Flask of Chromatic Resistance",
+                "Flask of the Titans",
+                "Flask of Distilled Wisdom"
+              ],
+              "note": "Situational raid"
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Greater Arcane Elixir"
+              ],
+              "alternatives": [],
+              "note": "Core raid"
+            },
+            {
+              "type": "Shadow Power",
+              "primary": [
+                "Elixir of Shadow Power"
+              ],
+              "alternatives": [],
+              "note": "Core raid"
+            },
+            {
+              "type": "Spell Crit (2%, pick cheapest)",
+              "primary": [
+                "Elixir of the Owl",
+                "Elixir of the Mongoose",
+                "Elixir of Sages",
+                "Elixir of the Whale",
+                "Elixir of the Grizzly"
+              ],
+              "alternatives": [],
+              "note": "Core raid"
+            },
+            {
+              "type": "Mana Regeneration",
+              "primary": [],
+              "alternatives": [
+                "Greater Mageblood Elixir"
+              ],
+              "note": "Optional raid"
+            },
+            {
+              "type": "Health & Armor",
+              "primary": [],
+              "alternatives": [
+                "Elixir of the Phalanx",
+                "Elixir of Greater Fortitude",
+                "Elixir of Greater Defense"
+              ],
+              "note": "Optional raid"
+            },
+            {
+              "type": "Resistance (Juju)",
+              "primary": [],
+              "alternatives": [
+                "Juju Ember",
+                "Juju Chill"
+              ],
+              "note": "Situational raid"
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Spell Power / Warlock Stones",
+              "primary": [
+                "Wizard Oil",
+                "Major Spellstone"
+              ],
+              "alternatives": [],
+              "note": "Core raid"
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Baked Salmon",
+                "Lobster Stew"
+              ],
+              "alternatives": [],
+              "note": "Core raid"
+            }
+          ]
+        },
+        {
+          "section": "Blasted Lands",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Intellect",
+              "primary": [],
+              "alternatives": [
+                "Cerebral Cortex Compound"
+              ],
+              "note": "Optional raid"
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Damage (Spell Power)",
+              "primary": [
+                "Major Spellblasting Potion"
+              ],
+              "alternatives": [],
+              "note": "Core raid"
+            },
+            {
+              "type": "Mana",
+              "primary": [],
+              "alternatives": [
+                "Major Mana Potion"
+              ],
+              "note": "Optional raid"
+            },
+            {
+              "type": "Magic Protection",
+              "primary": [],
+              "alternatives": [
+                "Greater Fire Protection Potion",
+                "Greater Shadow Protection Potion",
+                "Greater Nature Protection Potion",
+                "Greater Frost Protection Potion",
+                "Greater Arcane Protection Potion"
+              ],
+              "note": "Situational raid"
+            },
+            {
+              "type": "Utility (Physical Immunity)",
+              "primary": [],
+              "alternatives": [
+                "Limited Invulnerability Potion"
+              ],
+              "note": "Situational raid"
+            },
+            {
+              "type": "Healing / Rejuvenation",
+              "primary": [],
+              "alternatives": [
+                "Major Rejuvenation Potion"
+              ],
+              "note": "Situational raid"
+            },
+            {
+              "type": "Situational Damage",
+              "primary": [],
+              "alternatives": [
+                "Potion of Elemental Purging",
+                "Caustic Smog Potion"
+              ],
+              "note": "Situational raid"
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Health Recovery",
+              "primary": [
+                "Major Healthstone"
+              ],
+              "alternatives": [],
+              "note": "Core raid"
+            },
+            {
+              "type": "Mana Recovery",
+              "primary": [],
+              "alternatives": [
+                "Demonic Rune",
+                "Dark Rune"
+              ],
+              "note": "Optional raid"
+            },
+            {
+              "type": "Health / Mana Recovery",
+              "primary": [],
+              "alternatives": [
+                "Night Dragon's Breath",
+                "Whipper Root Tuber"
+              ],
+              "note": "Situational raid"
+            }
+          ]
+        },
+        {
+          "section": "Explosives",
+          "limitNote": "Shared 1-minute Cooldown",
+          "types": [
+            {
+              "type": "AoE Damage / Stun",
+              "primary": [],
+              "alternatives": [
+                "Ez-Thro Dynamite II",
+                "Goblin Sapper Charge",
+                "Dense Dynamite",
+                "Thorium Grenade",
+                "Dark Iron Bomb"
+              ],
+              "note": "Optional raid"
+            },
+            {
+              "type": "Undead AoE Damage",
+              "primary": [],
+              "alternatives": [
+                "Stratholme Holy Water"
+              ],
+              "note": "Situational raid"
+            }
+          ]
+        },
+        {
+          "section": "Special",
+          "limitNote": "Separate effects",
+          "types": [
+            {
+              "type": "Stamina (Drink)",
+              "primary": [],
+              "alternatives": [
+                "Rumsey Rum Black Label"
+              ],
+              "note": "Situational raid"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Warlock",
+      "spec": "Demonology",
+      "role": "DPS",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/warlock/demonology/enchants-consumables-pve-dps",
+      "pageTitle": "Best Enchants & Consumables for Demonology Warlocks in WoW: Forever - Wowhead",
+      "fetchedAt": "2026-12-21T21:42:06.739Z",
+      "templateFormat": "tiered-raid-tables",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Flask of Supreme Power"
+              ],
+              "alternatives": [],
+              "note": "Core raid"
+            },
+            {
+              "type": "Situational (Resistance / Health / Mana)",
+              "primary": [],
+              "alternatives": [
+                "Flask of Chromatic Resistance",
+                "Flask of the Titans",
+                "Flask of Distilled Wisdom"
+              ],
+              "note": "Situational raid"
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Greater Arcane Elixir"
+              ],
+              "alternatives": [],
+              "note": "Core raid"
+            },
+            {
+              "type": "Shadow Power",
+              "primary": [
+                "Elixir of Shadow Power"
+              ],
+              "alternatives": [],
+              "note": "Core raid"
+            },
+            {
+              "type": "Fire Power",
+              "primary": [
+                "Elixir of Fire Power"
+              ],
+              "alternatives": [],
+              "note": "Core raid"
+            },
+            {
+              "type": "Spell Crit (2%, pick cheapest)",
+              "primary": [
+                "Elixir of the Owl",
+                "Elixir of the Mongoose",
+                "Elixir of Sages",
+                "Elixir of the Whale",
+                "Elixir of the Grizzly"
+              ],
+              "alternatives": [],
+              "note": "Core raid"
+            },
+            {
+              "type": "Mana Regeneration",
+              "primary": [],
+              "alternatives": [
+                "Greater Mageblood Elixir"
+              ],
+              "note": "Optional raid"
+            },
+            {
+              "type": "Health & Armor",
+              "primary": [],
+              "alternatives": [
+                "Elixir of the Phalanx",
+                "Elixir of Greater Fortitude",
+                "Elixir of Greater Defense"
+              ],
+              "note": "Optional raid"
+            },
+            {
+              "type": "Resistance (Juju)",
+              "primary": [],
+              "alternatives": [
+                "Juju Ember",
+                "Juju Chill"
+              ],
+              "note": "Situational raid"
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Spell Power / Warlock Stones",
+              "primary": [
+                "Wizard Oil",
+                "Major Spellstone",
+                "Major Firestone"
+              ],
+              "alternatives": [],
+              "note": "Core raid"
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Baked Salmon",
+                "Lobster Stew"
+              ],
+              "alternatives": [],
+              "note": "Core raid"
+            }
+          ]
+        },
+        {
+          "section": "Blasted Lands",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Intellect",
+              "primary": [],
+              "alternatives": [
+                "Cerebral Cortex Compound"
+              ],
+              "note": "Optional raid"
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Damage (Spell Power)",
+              "primary": [
+                "Major Spellblasting Potion"
+              ],
+              "alternatives": [],
+              "note": "Core raid"
+            },
+            {
+              "type": "Mana",
+              "primary": [],
+              "alternatives": [
+                "Major Mana Potion"
+              ],
+              "note": "Optional raid"
+            },
+            {
+              "type": "Magic Protection",
+              "primary": [],
+              "alternatives": [
+                "Greater Fire Protection Potion",
+                "Greater Shadow Protection Potion",
+                "Greater Nature Protection Potion",
+                "Greater Frost Protection Potion",
+                "Greater Arcane Protection Potion"
+              ],
+              "note": "Situational raid"
+            },
+            {
+              "type": "Utility (Physical Immunity)",
+              "primary": [],
+              "alternatives": [
+                "Limited Invulnerability Potion"
+              ],
+              "note": "Situational raid"
+            },
+            {
+              "type": "Healing / Rejuvenation",
+              "primary": [],
+              "alternatives": [
+                "Major Rejuvenation Potion"
+              ],
+              "note": "Situational raid"
+            },
+            {
+              "type": "Situational Damage",
+              "primary": [],
+              "alternatives": [
+                "Potion of Elemental Purging",
+                "Caustic Smog Potion"
+              ],
+              "note": "Situational raid"
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Health Recovery",
+              "primary": [
+                "Major Healthstone"
+              ],
+              "alternatives": [],
+              "note": "Core raid"
+            },
+            {
+              "type": "Mana Recovery",
+              "primary": [],
+              "alternatives": [
+                "Demonic Rune",
+                "Dark Rune"
+              ],
+              "note": "Optional raid"
+            },
+            {
+              "type": "Health / Mana Recovery",
+              "primary": [],
+              "alternatives": [
+                "Night Dragon's Breath",
+                "Whipper Root Tuber"
+              ],
+              "note": "Situational raid"
+            }
+          ]
+        },
+        {
+          "section": "Explosives",
+          "limitNote": "Shared 1-minute Cooldown",
+          "types": [
+            {
+              "type": "AoE Damage / Stun",
+              "primary": [],
+              "alternatives": [
+                "Ez-Thro Dynamite II",
+                "Goblin Sapper Charge",
+                "Dense Dynamite",
+                "Thorium Grenade",
+                "Dark Iron Bomb"
+              ],
+              "note": "Optional raid"
+            },
+            {
+              "type": "Undead AoE Damage",
+              "primary": [],
+              "alternatives": [
+                "Stratholme Holy Water"
+              ],
+              "note": "Situational raid"
+            }
+          ]
+        },
+        {
+          "section": "Special",
+          "limitNote": "Separate effects",
+          "types": [
+            {
+              "type": "Stamina (Drink)",
+              "primary": [],
+              "alternatives": [
+                "Rumsey Rum Black Label"
+              ],
+              "note": "Situational raid"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Warlock",
+      "spec": "Destruction",
+      "role": "DPS",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/warlock/destruction/enchants-consumables-pve-dps",
+      "pageTitle": "Best Enchants & Consumables for Destruction Warlocks in WoW: Forever - Wowhead",
+      "fetchedAt": "2026-12-21T21:42:10.692Z",
+      "templateFormat": "tiered-raid-tables",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Flask of Supreme Power"
+              ],
+              "alternatives": [],
+              "note": "Core raid"
+            },
+            {
+              "type": "Situational (Resistance / Health / Mana)",
+              "primary": [],
+              "alternatives": [
+                "Flask of Chromatic Resistance",
+                "Flask of the Titans",
+                "Flask of Distilled Wisdom"
+              ],
+              "note": "Situational raid"
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Greater Arcane Elixir"
+              ],
+              "alternatives": [],
+              "note": "Core raid"
+            },
+            {
+              "type": "Shadow Power",
+              "primary": [
+                "Elixir of Shadow Power"
+              ],
+              "alternatives": [],
+              "note": "Core raid"
+            },
+            {
+              "type": "Fire Power",
+              "primary": [
+                "Elixir of Fire Power"
+              ],
+              "alternatives": [],
+              "note": "Core raid"
+            },
+            {
+              "type": "Spell Crit (2%, pick cheapest)",
+              "primary": [
+                "Elixir of the Owl",
+                "Elixir of the Mongoose",
+                "Elixir of Sages",
+                "Elixir of the Whale",
+                "Elixir of the Grizzly"
+              ],
+              "alternatives": [],
+              "note": "Core raid"
+            },
+            {
+              "type": "Mana Regeneration",
+              "primary": [],
+              "alternatives": [
+                "Greater Mageblood Elixir"
+              ],
+              "note": "Optional raid"
+            },
+            {
+              "type": "Health & Armor",
+              "primary": [],
+              "alternatives": [
+                "Elixir of the Phalanx",
+                "Elixir of Greater Fortitude",
+                "Elixir of Greater Defense"
+              ],
+              "note": "Optional raid"
+            },
+            {
+              "type": "Resistance (Juju)",
+              "primary": [],
+              "alternatives": [
+                "Juju Ember",
+                "Juju Chill"
+              ],
+              "note": "Situational raid"
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Spell Power / Warlock Stones",
+              "primary": [
+                "Wizard Oil",
+                "Major Firestone"
+              ],
+              "alternatives": [],
+              "note": "Core raid"
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Spell Power",
+              "primary": [
+                "Baked Salmon",
+                "Lobster Stew"
+              ],
+              "alternatives": [],
+              "note": "Core raid"
+            }
+          ]
+        },
+        {
+          "section": "Blasted Lands",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Intellect",
+              "primary": [],
+              "alternatives": [
+                "Cerebral Cortex Compound"
+              ],
+              "note": "Optional raid"
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Damage (Spell Power)",
+              "primary": [
+                "Major Spellblasting Potion"
+              ],
+              "alternatives": [],
+              "note": "Core raid"
+            },
+            {
+              "type": "Mana",
+              "primary": [],
+              "alternatives": [
+                "Major Mana Potion"
+              ],
+              "note": "Optional raid"
+            },
+            {
+              "type": "Magic Protection",
+              "primary": [],
+              "alternatives": [
+                "Greater Fire Protection Potion",
+                "Greater Shadow Protection Potion",
+                "Greater Nature Protection Potion",
+                "Greater Frost Protection Potion",
+                "Greater Arcane Protection Potion"
+              ],
+              "note": "Situational raid"
+            },
+            {
+              "type": "Utility (Physical Immunity)",
+              "primary": [],
+              "alternatives": [
+                "Limited Invulnerability Potion"
+              ],
+              "note": "Situational raid"
+            },
+            {
+              "type": "Healing / Rejuvenation",
+              "primary": [],
+              "alternatives": [
+                "Major Rejuvenation Potion"
+              ],
+              "note": "Situational raid"
+            },
+            {
+              "type": "Situational Damage",
+              "primary": [],
+              "alternatives": [
+                "Potion of Elemental Purging",
+                "Caustic Smog Potion"
+              ],
+              "note": "Situational raid"
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Health Recovery",
+              "primary": [
+                "Major Healthstone"
+              ],
+              "alternatives": [],
+              "note": "Core raid"
+            },
+            {
+              "type": "Mana Recovery",
+              "primary": [],
+              "alternatives": [
+                "Demonic Rune",
+                "Dark Rune"
+              ],
+              "note": "Optional raid"
+            },
+            {
+              "type": "Health / Mana Recovery",
+              "primary": [],
+              "alternatives": [
+                "Night Dragon's Breath",
+                "Whipper Root Tuber"
+              ],
+              "note": "Situational raid"
+            }
+          ]
+        },
+        {
+          "section": "Explosives",
+          "limitNote": "Shared 1-minute Cooldown",
+          "types": [
+            {
+              "type": "AoE Damage / Stun",
+              "primary": [],
+              "alternatives": [
+                "Ez-Thro Dynamite II",
+                "Goblin Sapper Charge",
+                "Dense Dynamite",
+                "Thorium Grenade",
+                "Dark Iron Bomb"
+              ],
+              "note": "Optional raid"
+            },
+            {
+              "type": "Undead AoE Damage",
+              "primary": [],
+              "alternatives": [
+                "Stratholme Holy Water"
+              ],
+              "note": "Situational raid"
+            }
+          ]
+        },
+        {
+          "section": "Special",
+          "limitNote": "Separate effects",
+          "types": [
+            {
+              "type": "Stamina (Drink)",
+              "primary": [],
+              "alternatives": [
+                "Rumsey Rum Black Label"
+              ],
+              "note": "Situational raid"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Warrior",
+      "spec": "Arms",
+      "role": "DPS",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/warrior/arms/enchants-consumables-pve-dps",
+      "pageTitle": "Arms Warrior Enchants & Consumables Guide - WoW: Forever - Wowhead",
+      "fetchedAt": "2026-12-21T21:42:13.644Z",
+      "templateFormat": "buff-and-combat-tables",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Health",
+              "primary": [
+                "Flask of the Titans"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Strength",
+              "primary": [
+                "Juju Power"
+              ],
+              "alternatives": [
+                "Elixir of Greater Strength",
+                "Elixir of the Grizzly"
+              ]
+            },
+            {
+              "type": "Agility",
+              "primary": [
+                "Elixir of the Mongoose"
+              ],
+              "alternatives": [
+                "Elixir of Greater Agility",
+                "Elixir of Cunning"
+              ]
+            },
+            {
+              "type": "Attack Power",
+              "primary": [
+                "Juju Might"
+              ],
+              "alternatives": [
+                "Winterfall Firewater",
+                "Distilled Firewater"
+              ]
+            },
+            {
+              "type": "Physical Damage",
+              "primary": [
+                "Elixir of Minor Force"
+              ],
+              "alternatives": [
+                "Bogling Root"
+              ]
+            },
+            {
+              "type": "Armor",
+              "primary": [
+                "Elixir of the Phalanx"
+              ],
+              "alternatives": [
+                "Elixir of Greater Defense"
+              ]
+            },
+            {
+              "type": "Health",
+              "primary": [
+                "Elixir of the Phalanx"
+              ],
+              "alternatives": [
+                "Elixir of Greater Fortitude"
+              ]
+            },
+            {
+              "type": "Health Regeneration",
+              "primary": [
+                "Troll's Blood Elixir"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Damage/Threat",
+              "primary": [
+                "Dense Weightstone",
+                "Dense Sharpening Stone"
+              ],
+              "alternatives": [
+                "Frost Oil",
+                "Shadow Oil"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Strength",
+              "primary": [
+                "Smoked Desert Dumplings",
+                "Bear Bruscitti",
+                "Steaming Stag Steak"
+              ],
+              "alternatives": [
+                "Savory Stag Sliders",
+                "Blessed Sunfruit"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Blasted Lands",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Blasted Lands",
+              "primary": [
+                "R.O.I.D.S."
+              ],
+              "alternatives": [
+                "Ground Scorpok Assay"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Rage",
+              "primary": [
+                "Mighty Rage Potion",
+                "Great Rage Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Damage",
+              "primary": [
+                "Major Frenzy Potion",
+                "Caustic Smog Potion",
+                "Potion of Venomous Blood",
+                "Dragonfire Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Creature-Specific Damage",
+              "primary": [
+                "Potion of Demon Slaying",
+                "Potion of Beast Slaying"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Utility",
+              "primary": [
+                "Limited Invulnerability Potion",
+                "Swiftness Potion",
+                "Free Action Potion",
+                "Living Action Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Healing",
+              "primary": [
+                "Major Healing Potion",
+                "Major Discolored Healing Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Magic Protection",
+              "primary": [
+                "Greater Fire Protection Potion",
+                "Greater Frost Protection Potion",
+                "Greater Nature Protection Potion",
+                "Greater Shadow Protection Potion",
+                "Greater Arcane Protection Potion",
+                "Greater Holy Protection Potion"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Health Recovery",
+              "primary": [
+                "Major Healthstone",
+                "Tea with Sugar",
+                "Whipper Root Tuber"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Target Dummy",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Target Dummy",
+              "primary": [
+                "Masterwork Target Dummy",
+                "Love Fool"
+              ],
+              "alternatives": [],
+              "note": "Love Fool is seasonal"
+            }
+          ]
+        },
+        {
+          "section": "Explosives",
+          "limitNote": "Shared 1-minute Cooldown",
+          "types": [
+            {
+              "type": "AoE Burst Damage",
+              "primary": [
+                "Goblin Sapper Charge",
+                "Dense Dynamite",
+                "SAF-T Clever Dynamite"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "AoE Damage / Disorient",
+              "primary": [
+                "Dark Iron Bomb",
+                "Thorium Grenade",
+                "EZ-Thro Thorium Grenade"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana Burn / Silence",
+              "primary": [
+                "Arcane Bomb",
+                "EZ-Thro Mana Bomb"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Special",
+          "limitNote": "Separate effects",
+          "types": [
+            {
+              "type": "Stamina (Drink)",
+              "primary": [
+                "Rumsey Rum Black Label",
+                "Warmed Rumsey Rum with Cream"
+              ],
+              "alternatives": [
+                "Gordok Green Grog",
+                "Rumsey Rum Dark"
+              ]
+            },
+            {
+              "type": "Fire Damage Proc",
+              "primary": [
+                "Dragonbreath Chili"
+              ],
+              "alternatives": [],
+              "note": "Scales with Spell Power"
+            },
+            {
+              "type": "Fire Damage Proc Amplifiers",
+              "primary": [
+                "Greater Arcane Elixir",
+                "Elixir of Fire Power"
+              ],
+              "alternatives": [
+                "Arcane Elixir"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Warrior",
+      "spec": "Fury",
+      "role": "DPS",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/warrior/fury/enchants-consumables-pve-dps",
+      "pageTitle": "Fury Warrior Enchants & Consumables - WoW: Forever - Wowhead",
+      "fetchedAt": "2026-12-21T21:42:16.825Z",
+      "templateFormat": "type-best-table",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Flasks",
+              "primary": [
+                "Flask of Natural Aggression"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Strength Increase",
+              "primary": [
+                "Juju Power"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Agility/Critical Strike increase",
+              "primary": [
+                "Elixir of the Mongoose"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Attack Power",
+              "primary": [
+                "Juju Might"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Health/Armor",
+              "primary": [
+                "Elixir of the Phalanx"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Physical Damage",
+              "primary": [
+                "Elixir of Minor Force"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Weapon Buffs",
+              "primary": [
+                "Dense Sharpening Stone",
+                "Dense Weightstone"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Food",
+              "primary": [
+                "Smoked Desert Dumplings",
+                "Steaming Stag Steak",
+                "Bear Bruscitti"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Blasted Lands",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Blasted Lands",
+              "primary": [
+                "R.O.I.D.S."
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Combat Potion",
+              "primary": [
+                "Mighty Rage Potion"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Health Consumable",
+              "primary": [
+                "Whipper Root Tuber"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Explosives",
+          "limitNote": "Shared 1-minute Cooldown",
+          "types": [
+            {
+              "type": "Explosives",
+              "primary": [
+                "Dense Dynamite",
+                "Goblin Sapper Charge"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Special",
+          "limitNote": "Separate effects",
+          "types": [
+            {
+              "type": "Fire Damage Proc",
+              "primary": [
+                "Dragonbreath Chili"
+              ],
+              "alternatives": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "Warrior",
+      "spec": "Protection",
+      "role": "Tank",
+      "sourceUrl": "https://www.wowhead.com/forever/guide/classes/warrior/protection/enchants-consumables-pve-tank",
+      "pageTitle": "Protection Warrior Best Enchants & Consumables - WoW: Forever - Wowhead",
+      "fetchedAt": "2026-12-21T21:42:20.217Z",
+      "templateFormat": "buff-and-combat-tables",
+      "sections": [
+        {
+          "section": "Flasks",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Health",
+              "primary": [
+                "Flask of the Titans"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Stamina & Expertise",
+              "primary": [
+                "Flask of Natural Precision"
+              ],
+              "alternatives": [],
+              "note": "Strong before 6.5% expertise soft cap"
+            },
+            {
+              "type": "Magic Resistance",
+              "primary": [
+                "Flask of Chromatic Resistance"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Elixirs / Juju",
+          "limitNote": "Limit: 1 per buff type",
+          "types": [
+            {
+              "type": "Strength",
+              "primary": [
+                "Juju Power"
+              ],
+              "alternatives": [
+                "Elixir of Greater Strength",
+                "Elixir of the Grizzly"
+              ]
+            },
+            {
+              "type": "Agility",
+              "primary": [
+                "Elixir of the Mongoose"
+              ],
+              "alternatives": [
+                "Elixir of Greater Agility",
+                "Elixir of Cunning"
+              ]
+            },
+            {
+              "type": "Attack Power",
+              "primary": [
+                "Juju Might"
+              ],
+              "alternatives": [
+                "Winterfall Firewater",
+                "Distilled Firewater"
+              ]
+            },
+            {
+              "type": "Health",
+              "primary": [
+                "Elixir of the Phalanx"
+              ],
+              "alternatives": [
+                "Elixir of Greater Fortitude"
+              ]
+            },
+            {
+              "type": "Armor",
+              "primary": [
+                "Elixir of the Phalanx"
+              ],
+              "alternatives": [
+                "Elixir of Greater Defense"
+              ]
+            },
+            {
+              "type": "Enemy Damage Taken",
+              "primary": [
+                "Gift of Arthas"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Physical Damage",
+              "primary": [
+                "Elixir of Minor Force"
+              ],
+              "alternatives": [
+                "Bogling Root"
+              ]
+            },
+            {
+              "type": "Health Regeneration",
+              "primary": [
+                "Troll's Blood Elixir"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Weapon Buffs",
+          "limitNote": "Limit: 1 per weapon",
+          "types": [
+            {
+              "type": "Damage/Threat",
+              "primary": [
+                "Elemental Sharpening Stone"
+              ],
+              "alternatives": [
+                "Dense Weightstone",
+                "Dense Sharpening Stone"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Food",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Stamina",
+              "primary": [
+                "Clam Linguine",
+                "Savory Turtle Stew"
+              ],
+              "alternatives": [
+                "Undermine Clam Chowder",
+                "Spider Sausage"
+              ]
+            },
+            {
+              "type": "Strength",
+              "primary": [
+                "Bear Bruscitti",
+                "Steaming Stag Steak"
+              ],
+              "alternatives": [
+                "Savory Stag Sliders",
+                "Blessed Sunfruit"
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Blasted Lands",
+          "limitNote": "Limit: 1 total",
+          "types": [
+            {
+              "type": "Blasted Lands",
+              "primary": [
+                "Lung Juice Cocktail"
+              ],
+              "alternatives": [
+                "Ground Scorpok Assay",
+                "R.O.I.D.S."
+              ]
+            }
+          ]
+        },
+        {
+          "section": "Potions",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Armor",
+              "primary": [
+                "Greater Stoneshield Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Rage",
+              "primary": [
+                "Mighty Rage Potion",
+                "Great Rage Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Damage",
+              "primary": [
+                "Major Frenzy Potion",
+                "Caustic Smog Potion",
+                "Potion of Venomous Blood",
+                "Dragonfire Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Healing",
+              "primary": [
+                "Major Healing Potion",
+                "Major Discolored Healing Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Creature-Specific Damage",
+              "primary": [
+                "Potion of Demon Slaying",
+                "Potion of Beast Slaying"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Utility",
+              "primary": [
+                "Limited Invulnerability Potion",
+                "Swiftness Potion",
+                "Free Action Potion",
+                "Living Action Potion"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Magic Protection",
+              "primary": [
+                "Magic Resistance Potion",
+                "Greater Fire Protection Potion",
+                "Greater Frost Protection Potion",
+                "Greater Nature Protection Potion",
+                "Greater Shadow Protection Potion",
+                "Greater Arcane Protection Potion",
+                "Greater Holy Protection Potion"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Resource Recovery",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Health Recovery",
+              "primary": [
+                "Major Healthstone",
+                "Tea with Sugar",
+                "Whipper Root Tuber"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Target Dummy",
+          "limitNote": "Shared 2-minute Cooldown",
+          "types": [
+            {
+              "type": "Target Dummy",
+              "primary": [
+                "Masterwork Target Dummy",
+                "Love Fool"
+              ],
+              "alternatives": [],
+              "note": "Love Fool is seasonal"
+            }
+          ]
+        },
+        {
+          "section": "Explosives",
+          "limitNote": "Shared 1-minute Cooldown",
+          "types": [
+            {
+              "type": "AoE Damage / Disorient",
+              "primary": [
+                "Dark Iron Bomb",
+                "Thorium Grenade",
+                "EZ-Thro Thorium Grenade"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "AoE Burst Damage",
+              "primary": [
+                "Goblin Sapper Charge",
+                "Dense Dynamite",
+                "SAF-T Clever Dynamite"
+              ],
+              "alternatives": []
+            },
+            {
+              "type": "Mana Burn / Silence",
+              "primary": [
+                "Arcane Bomb",
+                "EZ-Thro Mana Bomb"
+              ],
+              "alternatives": []
+            }
+          ]
+        },
+        {
+          "section": "Special",
+          "limitNote": "Separate effects",
+          "types": [
+            {
+              "type": "Fire Damage Proc",
+              "primary": [
+                "Dragonbreath Chili"
+              ],
+              "alternatives": [],
+              "note": "Scales with Spell Power"
+            },
+            {
+              "type": "Fire Damage Proc Amplifiers",
+              "primary": [
+                "Greater Arcane Elixir",
+                "Elixir of Fire Power"
+              ],
+              "alternatives": [
+                "Arcane Elixir"
+              ]
+            },
+            {
+              "type": "Stamina (Drink)",
+              "primary": [
+                "Rumsey Rum Black Label",
+                "Warmed Rumsey Rum with Cream"
+              ],
+              "alternatives": [
+                "Gordok Green Grog",
+                "Rumsey Rum Dark"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
