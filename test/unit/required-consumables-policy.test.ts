@@ -52,12 +52,16 @@ function makeFixtureRows(): string[][] {
     ['Druid', 'Feral', 'Tank', 'Weapon Buffs', 'Polearm', 'Dense Sharpening Stone', 'Primary', 'Limit: 1 per weapon', 'Required'],
     ['Druid', 'Feral', 'Tank', 'Potions', 'Armor', 'Greater Stoneshield Potion', 'Primary', 'Shared 2m CD', 'Required'],
     ['Druid', 'Feral', 'Tank', 'Special', 'Stamina (Drink)', 'Rumsey Rum Black Label/Some Alcohol', 'Primary', 'Separate effects', 'Required'],
-    // Hunter All: TBD flask ("?") and TBD Major Mana Potion excluded + Ammo pick-one
-    ['Hunter', 'All', 'DPS', 'Flasks', 'Flasks', 'Flask of Distilled Wisdom OR Major Mana?', 'Primary', 'Limit: 1 total', 'Required'],
+    // Hunter All: NO flask required (Nice to Have); YES Major + Superior/Greater Mana Potion & Dark/Demonic Runes required; DPS combat potion still dropped; Ammo pick-one
+    ['Hunter', 'All', 'DPS', 'Flasks', 'Flasks', 'Flask of Distilled Wisdom', 'Primary', 'Limit: 1 total', 'Nice to Have'],
     ['Hunter', 'All', 'DPS', 'Elixirs / Juju', 'Agility', 'Elixir of the Mongoose', 'Primary', 'Limit: 1 per buff type', 'Required'],
     ['Hunter', 'All', 'DPS', 'Weapon Buffs', 'Weapon Buffs', 'Lesser Mana Oil', 'Primary', 'Limit: 1 per weapon', 'Required'],
     ['Hunter', 'All', 'DPS', 'Food', 'Food', 'Flank au Poivre/Any food', 'Primary', 'Limit: 1 total', 'Required'],
-    ['Hunter', 'All', 'DPS', 'Potions', 'Mana', 'Major Mana Potion', 'Primary', 'Shared 2m CD', 'TBD'],
+    ['Hunter', 'All', 'DPS', 'Potions', 'Combat Potion', 'Major Frenzy Potion', 'Primary', 'Shared 2m CD', 'Required'],
+    ['Hunter', 'All', 'DPS', 'Potions', 'Mana', 'Major Mana Potion', 'Primary', 'Shared 2m CD', 'Required'],
+    ['Hunter', 'All', 'DPS', 'Potions', 'Mana', 'Superior/Greater Mana Potion', 'Primary', 'Shared 2m CD', 'Required'],
+    ['Hunter', 'All', 'DPS', 'Resource Recovery', 'Mana Recovery', 'Dark Rune', 'Primary', 'Shared 2m CD', 'Required'],
+    ['Hunter', 'All', 'DPS', 'Resource Recovery', 'Mana Recovery', 'Demonic Rune', 'Primary', 'Shared 2m CD', 'Required'],
     ['Hunter', 'All', 'DPS', 'Ammo', 'Arrows / Bullets', 'Thorium Headed Arrow', 'Primary', 'Equipped ammo slot', 'Required'],
     ['Hunter', 'All', 'DPS', 'Ammo', 'Arrows / Bullets', 'Thorium Shells', 'Primary', 'Equipped ammo slot', 'Required'],
     // Paladin Protection: Elixir of the Phalanx duplicated under Armor + Health -> deduped with union of types
@@ -154,14 +158,15 @@ test('T25: deriveRequiredConsumablesPolicy enforces DPS potion drop, Resource Re
   const priest = policy.specs['Priest/Holy/Discipline'];
   assert.deepEqual(priest.potions, ['Major Mana Potion', 'Superior/Greater Mana Potion']);
 
-  // Rule 6 & 7: Hunter excludes TBD flask & TBD Major Mana Potion, groups Ammo pick-one
+  // Hunter decision: no flask, mana potions required (combat potion dropped), Dark/Demonic Runes required, Ammo pick-one
   const hunter = policy.specs['Hunter/All'];
   assert.equal(hunter.flask, null);
-  assert.equal(hunter.flaskStatus, 'tbd');
-  assert.deepEqual(hunter.potions, []);
+  assert.equal(hunter.flaskStatus, undefined);
+  assert.deepEqual(hunter.potions, ['Major Mana Potion', 'Superior/Greater Mana Potion']);
+  assert.deepEqual(hunter.resourceRecovery, ['Dark Rune', 'Demonic Rune']);
   assert.equal(hunter.ammo?.mode, 'pick_one');
   assert.deepEqual(hunter.ammo?.items, ['Thorium Headed Arrow', 'Thorium Shells']);
-  assert.equal(policy.tbdItems.length, 2);
+  assert.equal(policy.tbdItems.length, 0);
 
   // Rule 4B: Rogue/All poisons + Elemental Sharpening Stone additive (Dense Weightstone dropped)
   const rogue = policy.specs['Rogue/All'];
@@ -171,6 +176,7 @@ test('T25: deriveRequiredConsumablesPolicy enforces DPS potion drop, Resource Re
     'Instant Poison VI',
     'Elemental Sharpening Stone',
   ]);
+  assert.deepEqual(rogue.resourceRecovery, []);
 
   // Rule 4B: Warrior Arms/Fury and Protection both use Elemental Sharpening Stone alone (Dense Weightstone dropped)
   const warrDps = policy.specs['Warrior/Arms/Fury'];
@@ -197,9 +203,12 @@ test('T25: deriveRequiredConsumablesPolicy enforces DPS potion drop, Resource Re
 
   const hunterRow = layout.rows.find(r => r[0] === 'Hunter');
   assert.ok(hunterRow);
-  assert.equal(hunterRow[3], 'TBD (pending decision)');
-  assert.equal(hunterRow[7], '—');
-  assert.equal(hunterRow[8], 'Ammo — one of: Thorium Headed Arrow / Thorium Shells');
+  assert.equal(hunterRow[3], '—');
+  assert.equal(hunterRow[7], 'Major Mana Potion; Superior/Greater Mana Potion');
+  assert.equal(
+    hunterRow[8],
+    'Ammo — one of: Thorium Headed Arrow / Thorium Shells; Dark Rune; Demonic Rune',
+  );
 
   const retRow = layout.rows.find(r => r[0] === 'Paladin' && r[1] === 'Retribution');
   assert.equal(retRow?.[5], 'one of: Brilliant Wizard Oil / Shadow Oil');
@@ -208,10 +217,25 @@ test('T25: deriveRequiredConsumablesPolicy enforces DPS potion drop, Resource Re
   assert.equal(balRow?.[6], 'Soaring Pamplona (Relevant food) / Baked Salmon / Nightfin Soup');
   assert.equal(balRow?.[7], '—');
 
-  // Footnote rows below the table mention both TBD items
-  const footnoteText = layout.rows.slice(layout.footnoteStartRow).flat().join('\n');
-  assert.match(footnoteText, /Flask of Distilled Wisdom OR Major Mana\?/);
-  assert.match(footnoteText, /Major Mana Potion/);
+  // With 0 TBD items, footnote block uses "Policy Notes" header and omits TBD rows
+  assert.equal(layout.rows[layout.footnoteStartRow][0], 'Policy Notes');
+  assert.equal(layout.rows.slice(layout.footnoteStartRow).some(r => r[0] === 'TBD'), false);
+});
+
+test('T25: generic TBD exclusion still footnotes explicit TBD expectation or "?" item text when present', () => {
+  const tbdPolicy = deriveRequiredConsumablesPolicy([
+    ALL_CONSUMABLES_HEADER,
+    ['Mage', 'All', 'DPS', 'Flasks', 'Flasks', 'Flask of Supreme Power OR Wisdom?', 'Primary', 'Limit: 1', 'Required'],
+    ['Mage', 'All', 'DPS', 'Potions', 'Mana', 'Major Mana Potion', 'Primary', '2m CD', 'TBD'],
+  ], { policyVersion: '2026-12-22', generatedAt: '2026-12-22T18:00:00.000Z' });
+
+  assert.equal(tbdPolicy.tbdItems.length, 2);
+  assert.equal(tbdPolicy.specs['Mage/All'].flask, null);
+  assert.equal(tbdPolicy.specs['Mage/All'].flaskStatus, 'tbd');
+  const layout = renderRequiredConsumablesSheetRows(tbdPolicy);
+  assert.equal(layout.rows[1][3], 'TBD (pending decision)');
+  assert.equal(layout.rows[layout.footnoteStartRow][0], 'Policy Notes & TBD Items');
+  assert.equal(layout.rows.slice(layout.footnoteStartRow).filter(r => r[0] === 'TBD').length, 2);
 });
 
 test('T25: committed src/data/forever-consumables-policy.json covers all 18 policy specs, all 28 standards aliases, and passes all rules', () => {
@@ -245,11 +269,23 @@ test('T25: committed src/data/forever-consumables-policy.json covers all 18 poli
   assert.equal(resolvePolicyForSpec(policy, { className: 'Druid', specName: 'Feral', role: 'DPS' })?.policyKey, 'Druid/Feral DPS');
   assert.equal(resolvePolicyForSpec(policy, { className: 'Druid', specName: 'Feral', role: 'Tank' })?.policyKey, 'Druid/Feral Tank');
 
-  // Verify zero DPS potions and zero Resource Recovery leaks across all 18 specs
+  // Verify zero TBD items remain and Hunter resolved per Sean's 2026-12-22 decision
+  assert.deepEqual(policy.tbdItems, []);
+  const hunter = policy.specs['Hunter/All'];
+  assert.equal(hunter.flask, null);
+  assert.equal(hunter.flaskStatus, undefined);
+  assert.deepEqual(hunter.potions, ['Major Mana Potion', 'Superior/Greater Mana Potion']);
+  assert.deepEqual(hunter.resourceRecovery, ['Dark Rune', 'Demonic Rune']);
+  assert.equal(hunter.ammo?.mode, 'pick_one');
+  assert.deepEqual(hunter.ammo?.items, ['Thorium Headed Arrow', 'Thorium Shells']);
+
+  // Verify zero non-Hunter DPS potions and zero non-Hunter Resource Recovery leaks across all 18 specs
   for (const sp of Object.values(policy.specs)) {
+    if (sp.policyKey === 'Hunter/All') continue;
     if (sp.role === 'DPS') {
       assert.deepEqual(sp.potions, [], `${sp.policyKey} (DPS) must have 0 required potions`);
     }
+    assert.deepEqual(sp.resourceRecovery, [], `${sp.policyKey} must have 0 Resource Recovery items`);
     const allText = JSON.stringify(sp);
     assert.equal(/\b(dark rune|demonic rune|thistle tea|healthstone)\b/i.test(allText), false, `Resource Recovery leaked into ${sp.policyKey}`);
   }
@@ -368,7 +404,6 @@ test('T25: publishRequiredConsumablesPolicy creates tab, applies idempotent dark
   assert.ok(fmt1.some(r => r.updateSheetProperties?.properties?.gridProperties?.frozenRowCount === 1));
   assert.ok(fmt1.some(r => r.setBasicFilter?.filter?.range?.endRowIndex === 11));
   assert.ok(fmt1.some(r => JSON.stringify(r.repeatCell?.cell?.userEnteredFormat?.backgroundColor) === JSON.stringify(DARK_THEME.bgBase)));
-  assert.ok(fmt1.some(r => JSON.stringify(r.repeatCell?.cell?.userEnteredFormat?.textFormat?.foregroundColor) === JSON.stringify(DARK_THEME.softText)));
 
   // Second run on existing tab must be 100% idempotent
   const res2 = await publishRequiredConsumablesPolicy({

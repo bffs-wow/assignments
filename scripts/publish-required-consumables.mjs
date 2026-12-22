@@ -50,6 +50,7 @@ for (const sp of Object.values(res.policy.specs)) {
   const pots = sp.potions.join('; ') || '—';
   const spec = [
     sp.ammo ? `Ammo: one of: ${sp.ammo.items.join(' / ')}` : '',
+    ...(sp.resourceRecovery ?? []),
     ...sp.special,
   ].filter(Boolean).join('; ') || '—';
   console.log(`${sp.policyKey} (${sp.role}) | Flask: ${flask} | Elixirs: ${elixirs} | Wep: ${wep} | Food: ${food} | Pots: ${pots} | Special: ${spec}`);

@@ -37,13 +37,13 @@ export const REQUIRED_CONSUMABLES_HEADER: readonly string[] = [
 
 export const DERIVATION_RULES_SUMMARY: readonly string[] = [
   'Split Druid Feral into Feral DPS (Role=DPS) and Feral Tank (Role=Tank); Rogue policy uses Spec=All (Subtlety non-required extras excluded).',
-  'DPS on-use combat/mana potions are excluded from Required enforcement; Healers keep all required mana potion tiers; Tanks keep Greater Stoneshield Potion.',
-  'Resource Recovery items (Dark/Demonic Runes, Thistle Tea, Healthstones) are excluded entirely, even if listed under Potions.',
+  'DPS on-use combat potions are excluded from Required enforcement; Healers and Hunters keep required mana potions; Tanks keep Greater Stoneshield Potion.',
+  'Resource Recovery items (Dark/Demonic Runes, Thistle Tea, Healthstones) are excluded for all specs EXCEPT Hunter (Dark Rune and Demonic Rune required for Hunter mana sustain).',
   'Multiple Required foods per spec condense into a single "Food (pick 1)" set joined by " / ".',
   'Duplicate items within a spec+section are deduplicated while retaining the union of their types/notes.',
   'Mutually exclusive 1-slot picks (Hunter Ammo, Ret Paladin weapon oils, Feral Tank stones, Food) are grouped as "one of: a / b"; distinct buff-type Elixirs and Rogue dual-wield Poisons + Elemental Sharpening Stone stay additive ("; ").',
   'Rule 4B (Elemental Sharpening Stone): if Elemental Sharpening Stone works for a class/spec, it must be used and Dense Weightstone is dropped (applies to Rogue/All and Warrior/Arms/Fury + Protection).',
-  'TBD items (Guild Expectation = TBD or "?" in item text, e.g. Hunter Flask and Hunter Major Mana Potion) are excluded from required enforcement and listed in the TBD footnote.',
+  'TBD items (Guild Expectation = TBD or "?" in item text) are excluded from required enforcement and listed in the TBD footnote when present.',
 ];
 
 // ---------------------------------------------------------------------------
@@ -99,6 +99,7 @@ export interface RequiredConsumablesSpecPolicy {
   food: string[];
   potions: string[];
   ammo: PolicyItemGroup | null;
+  resourceRecovery: string[];
   special: string[];
   tbdItems: Array<{ section: string; item: string; reason: string }>;
 }
@@ -452,6 +453,7 @@ export function deriveRequiredConsumablesPolicy(
     food: Map<string, DedupItemBucket>;
     potions: Map<string, DedupItemBucket>;
     ammo: Map<string, DedupItemBucket>;
+    resourceRecovery: Map<string, DedupItemBucket>;
     special: Map<string, DedupItemBucket>;
     tbdItems: Array<{ section: string; item: string; reason: string }>;
   }
@@ -472,6 +474,7 @@ export function deriveRequiredConsumablesPolicy(
         food: new Map(),
         potions: new Map(),
         ammo: new Map(),
+        resourceRecovery: new Map(),
         special: new Map(),
         tbdItems: [],
       };
@@ -491,11 +494,18 @@ export function deriveRequiredConsumablesPolicy(
     const expLower = row.expectation.toLowerCase();
     const isRequired = expLower === 'required';
     const isExplicitTbd = expLower === 'tbd';
+    const isHunter = row.className.toLowerCase() === 'hunter';
 
     if (!isRequired && !isExplicitTbd) continue;
 
-    // Rule 3: Resource Recovery (runes, teas, healthstones) excluded entirely
-    if (isResourceRecoveryRow(row)) continue;
+    // Rule 3: Resource Recovery (runes, teas, healthstones) excluded for all specs EXCEPT Hunter
+    if (isResourceRecoveryRow(row)) {
+      if (isHunter && isRequired && !isTbdRow(row)) {
+        const acc = getOrCreateAcc(row);
+        addDedupItem(acc.resourceRecovery, row);
+      }
+      continue;
+    }
 
     // Rule 7: Exclude TBD rows (explicit TBD expectation or "?" pending-decision item)
     if (isTbdRow(row)) {
@@ -524,17 +534,18 @@ export function deriveRequiredConsumablesPolicy(
       continue;
     }
 
-    // Rule 2: Potion policy — DPS potions excluded; Healers keep mana potions; Tanks keep Greater Stoneshield
+    // Rule 2: Potion policy — DPS combat potions excluded (except Hunter mana potions);
+    // Healers keep mana potions; Tanks keep Greater Stoneshield.
     const sectionLower = row.section.toLowerCase();
     if (sectionLower === 'potions') {
       const roleLower = row.role.toLowerCase();
       if (roleLower === 'dps') {
+        if (!(isHunter && /mana potion/i.test(row.item))) {
+          continue;
+        }
+      } else if (roleLower === 'tank' && !/stoneshield/i.test(row.item)) {
         continue;
-      }
-      if (roleLower === 'tank' && !/stoneshield/i.test(row.item)) {
-        continue;
-      }
-      if (roleLower === 'healer' && !/mana potion/i.test(row.item)) {
+      } else if (roleLower === 'healer' && !/mana potion/i.test(row.item)) {
         continue;
       }
     }
@@ -587,6 +598,7 @@ export function deriveRequiredConsumablesPolicy(
       potions: [...acc.potions.values()].map(b => b.item),
       // Rule 6: Hunter ammo arrows vs shells ("one of: ...")
       ammo: toPolicyGroup(acc.ammo, 'pick_one'),
+      resourceRecovery: [...acc.resourceRecovery.values()].map(b => b.item),
       special: [...acc.special.values()].map(b => b.item),
       tbdItems: acc.tbdItems,
     };
@@ -671,6 +683,9 @@ export function renderRequiredConsumablesSheetRows(
     if (sp.ammo && sp.ammo.items.length > 0) {
       specialParts.push(`Ammo — ${formatPolicyGroup(sp.ammo)}`);
     }
+    for (const r of sp.resourceRecovery ?? []) {
+      specialParts.push(r);
+    }
     for (const s of sp.special) {
       specialParts.push(s);
     }
@@ -703,7 +718,7 @@ export function renderRequiredConsumablesSheetRows(
   rows.push(['', '', '', '', '', '', '', '', '']);
   const footnoteStartRow = rows.length;
   rows.push([
-    'Policy Notes & TBD Items',
+    policy.tbdItems.length > 0 ? 'Policy Notes & TBD Items' : 'Policy Notes',
     `Derived from "${policy.sourceTab}" (policy v${policy.policyVersion})`,
     '',
     '',
@@ -733,8 +748,8 @@ export function renderRequiredConsumablesSheetRows(
   rows.push([
     'Policy Scope',
     'DPS Potions',
-    'Excluded',
-    'On-use DPS combat/mana potions are expected from raiders but not enforced in Required policy. Healers keep mana potions; Tanks keep Greater Stoneshield Potion.',
+    'Excluded (except Hunter)',
+    'On-use DPS combat potions are expected from raiders but not enforced in Required policy. Healers and Hunters keep required mana potions; Tanks keep Greater Stoneshield Potion.',
     '',
     '',
     '',
@@ -744,8 +759,8 @@ export function renderRequiredConsumablesSheetRows(
   rows.push([
     'Policy Scope',
     'Resource Recovery',
-    'Excluded',
-    'Dark/Demonic Runes, Thistle Tea, and Healthstones are excluded from automated enforcement.',
+    'Excluded (except Hunter)',
+    'Dark/Demonic Runes, Thistle Tea, and Healthstones are excluded for all specs except Hunter (Dark Rune; Demonic Rune required for Hunter mana sustain).',
     '',
     '',
     '',

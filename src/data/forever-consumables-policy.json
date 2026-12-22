@@ -1,21 +1,21 @@
 {
   "schemaVersion": "1.0.0",
   "policyVersion": "2026-12-22",
-  "generatedAt": "2026-12-22T17:58:42.682Z",
+  "generatedAt": "2026-12-22T18:13:15.932Z",
   "sourceTab": "All Consumables",
   "workbookTitle": "Best Friends Forever Raider Review",
-  "sourceRowCount": 690,
-  "sourceRequiredRowCount": 145,
+  "sourceRowCount": 691,
+  "sourceRequiredRowCount": 148,
   "policySpecCount": 18,
   "derivationRules": [
     "Split Druid Feral into Feral DPS (Role=DPS) and Feral Tank (Role=Tank); Rogue policy uses Spec=All (Subtlety non-required extras excluded).",
-    "DPS on-use combat/mana potions are excluded from Required enforcement; Healers keep all required mana potion tiers; Tanks keep Greater Stoneshield Potion.",
-    "Resource Recovery items (Dark/Demonic Runes, Thistle Tea, Healthstones) are excluded entirely, even if listed under Potions.",
+    "DPS on-use combat potions are excluded from Required enforcement; Healers and Hunters keep required mana potions; Tanks keep Greater Stoneshield Potion.",
+    "Resource Recovery items (Dark/Demonic Runes, Thistle Tea, Healthstones) are excluded for all specs EXCEPT Hunter (Dark Rune and Demonic Rune required for Hunter mana sustain).",
     "Multiple Required foods per spec condense into a single \"Food (pick 1)\" set joined by \" / \".",
     "Duplicate items within a spec+section are deduplicated while retaining the union of their types/notes.",
     "Mutually exclusive 1-slot picks (Hunter Ammo, Ret Paladin weapon oils, Feral Tank stones, Food) are grouped as \"one of: a / b\"; distinct buff-type Elixirs and Rogue dual-wield Poisons + Elemental Sharpening Stone stay additive (\"; \").",
     "Rule 4B (Elemental Sharpening Stone): if Elemental Sharpening Stone works for a class/spec, it must be used and Dense Weightstone is dropped (applies to Rogue/All and Warrior/Arms/Fury + Protection).",
-    "TBD items (Guild Expectation = TBD or \"?\" in item text, e.g. Hunter Flask and Hunter Major Mana Potion) are excluded from required enforcement and listed in the TBD footnote."
+    "TBD items (Guild Expectation = TBD or \"?\" in item text) are excluded from required enforcement and listed in the TBD footnote when present."
   ],
   "aliasMap": {
     "druid:balance": "Druid/Balance",
@@ -86,26 +86,7 @@
     "Warrior/Fury": "Warrior/Arms/Fury",
     "Warrior/Protection": "Warrior/Protection"
   },
-  "tbdItems": [
-    {
-      "policyKey": "Hunter/All",
-      "class": "Hunter",
-      "spec": "All",
-      "role": "DPS",
-      "section": "Flasks",
-      "item": "Flask of Distilled Wisdom OR Major Mana?",
-      "reason": "Pending officer decision (\"?\" in item text on All Consumables tab)"
-    },
-    {
-      "policyKey": "Hunter/All",
-      "class": "Hunter",
-      "spec": "All",
-      "role": "DPS",
-      "section": "Potions",
-      "item": "Major Mana Potion",
-      "reason": "Marked TBD on All Consumables tab (pending officer decision)"
-    }
-  ],
+  "tbdItems": [],
   "specs": {
     "Druid/Balance": {
       "policyKey": "Druid/Balance",
@@ -163,6 +144,7 @@
       ],
       "potions": [],
       "ammo": null,
+      "resourceRecovery": [],
       "special": [],
       "tbdItems": []
     },
@@ -222,6 +204,7 @@
       ],
       "potions": [],
       "ammo": null,
+      "resourceRecovery": [],
       "special": [],
       "tbdItems": []
     },
@@ -304,6 +287,7 @@
         "Greater Stoneshield Potion"
       ],
       "ammo": null,
+      "resourceRecovery": [],
       "special": [
         "Rumsey Rum Black Label/Some Alcohol"
       ],
@@ -378,6 +362,7 @@
         "Superior/Greater Mana Potion"
       ],
       "ammo": null,
+      "resourceRecovery": [],
       "special": [],
       "tbdItems": []
     },
@@ -387,8 +372,6 @@
       "spec": "All",
       "role": "DPS",
       "flask": null,
-      "flaskStatus": "tbd",
-      "flaskTbdNote": "Flask of Distilled Wisdom OR Major Mana?",
       "elixirs": [
         {
           "item": "Elixir of the Mongoose",
@@ -415,7 +398,10 @@
       "food": [
         "Flank au Poivre/Any food"
       ],
-      "potions": [],
+      "potions": [
+        "Major Mana Potion",
+        "Superior/Greater Mana Potion"
+      ],
       "ammo": {
         "mode": "pick_one",
         "items": [
@@ -429,19 +415,12 @@
           "Equipped ammo slot"
         ]
       },
+      "resourceRecovery": [
+        "Dark Rune",
+        "Demonic Rune"
+      ],
       "special": [],
-      "tbdItems": [
-        {
-          "section": "Flasks",
-          "item": "Flask of Distilled Wisdom OR Major Mana?",
-          "reason": "Pending officer decision (\"?\" in item text on All Consumables tab)"
-        },
-        {
-          "section": "Potions",
-          "item": "Major Mana Potion",
-          "reason": "Marked TBD on All Consumables tab (pending officer decision)"
-        }
-      ]
+      "tbdItems": []
     },
     "Mage/All": {
       "policyKey": "Mage/All",
@@ -488,6 +467,7 @@
       ],
       "potions": [],
       "ammo": null,
+      "resourceRecovery": [],
       "special": [],
       "tbdItems": []
     },
@@ -557,6 +537,7 @@
         "Superior/Greater Mana Potion"
       ],
       "ammo": null,
+      "resourceRecovery": [],
       "special": [],
       "tbdItems": []
     },
@@ -644,6 +625,7 @@
         "Greater Stoneshield Potion"
       ],
       "ammo": null,
+      "resourceRecovery": [],
       "special": [
         "Rumsey Rum Black Label/Any Alcohol"
       ],
@@ -713,6 +695,7 @@
       ],
       "potions": [],
       "ammo": null,
+      "resourceRecovery": [],
       "special": [],
       "tbdItems": []
     },
@@ -782,6 +765,7 @@
         "Superior/Greater Mana Potion"
       ],
       "ammo": null,
+      "resourceRecovery": [],
       "special": [],
       "tbdItems": []
     },
@@ -830,6 +814,7 @@
       ],
       "potions": [],
       "ammo": null,
+      "resourceRecovery": [],
       "special": [],
       "tbdItems": []
     },
@@ -891,6 +876,7 @@
       ],
       "potions": [],
       "ammo": null,
+      "resourceRecovery": [],
       "special": [],
       "tbdItems": []
     },
@@ -948,6 +934,7 @@
       ],
       "potions": [],
       "ammo": null,
+      "resourceRecovery": [],
       "special": [],
       "tbdItems": []
     },
@@ -1005,6 +992,7 @@
       ],
       "potions": [],
       "ammo": null,
+      "resourceRecovery": [],
       "special": [],
       "tbdItems": []
     },
@@ -1074,6 +1062,7 @@
         "Superior/Greater Mana Potion"
       ],
       "ammo": null,
+      "resourceRecovery": [],
       "special": [],
       "tbdItems": []
     },
@@ -1131,6 +1120,7 @@
       ],
       "potions": [],
       "ammo": null,
+      "resourceRecovery": [],
       "special": [],
       "tbdItems": []
     },
@@ -1177,6 +1167,7 @@
       ],
       "potions": [],
       "ammo": null,
+      "resourceRecovery": [],
       "special": [],
       "tbdItems": []
     },
@@ -1254,6 +1245,7 @@
         "Greater Stoneshield Potion"
       ],
       "ammo": null,
+      "resourceRecovery": [],
       "special": [
         "Rumsey Rum Black Label/Any Alcohol"
       ],
