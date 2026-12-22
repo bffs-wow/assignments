@@ -4,7 +4,7 @@
  *
  * Publishes a dark-mode description header block (title, method, column
  * definitions, per-spec N note) followed by the filterable empirical table:
- *   Class | Spec | Role | Category | Consumable | Usage % | Parses (n/N) | vs Wowhead Tier
+ *   Class | Spec | Role | Category | Consumable | Usage % | Parses (n/N)
  *
  * Uses the exact same `GoogleSheetsService` / `SheetsAdapter` seam and
  * `DARK_THEME` palette as T18 (`review-sheet-writer.ts`), with frozen table
@@ -21,12 +21,10 @@ import {
   DARK_THEME,
   quoteSheetTab,
 } from './review-sheet-writer.ts';
-import type { RgbColor } from './review-sheet-writer.ts';
 import { CATEGORY_ORDER } from './top-consumables.ts';
 import type {
   TopConsumablesDataset,
   TopConsumableCategory,
-  WowheadTierMatch,
 } from './top-consumables.ts';
 
 export const DEFAULT_TOP_CONSUMABLES_TAB = 'Top Consumables';
@@ -40,7 +38,6 @@ export interface TopConsumablesRowMeta {
   usagePct: number;
   count: number;
   sampled: number;
-  vsWowheadTier: WowheadTierMatch;
 }
 
 function compareAscii(a: string, b: string): number {
@@ -60,7 +57,7 @@ export function buildTopConsumablesDescriptionRows(
   const maxN = sampledCounts.length > 0 ? Math.max(...sampledCounts) : 0;
   const nRange = minN === maxN ? `${minN}` : `${minN}–${maxN}`;
 
-  const padRow = (text: string): string[] => [text, '', '', '', '', '', '', ''];
+  const padRow = (text: string): string[] => [text, '', '', '', '', '', ''];
 
   return [
     padRow(`Top-100 Parser Consumable Usage — WoW: Forever Phase 1 (${encLabel})`),
@@ -74,8 +71,7 @@ export function buildTopConsumablesDescriptionRows(
       `Parses (n/N): n parses out of N sampled top-100 parses for that spec used it (e.g. "27/30" = 27 of 30 sampled parses, 90%).`,
     ),
     padRow(
-      `Columns — Category / Consumable: consumable category (Flask, Elixir, Food, Weapon Buff, Potion, Rune, Explosive, Utility, Healthstone) then item name.  |  ` +
-      `vs Wowhead Tier: match against Wowhead Forever guide (Primary / Alternative / Not on Wowhead).`,
+      `Columns — Category / Consumable: consumable category (Flask, Elixir, Food, Weapon Buff, Potion, Rune, Explosive, Utility, Healthstone) then canonical item name.`,
     ),
     padRow(
       `Note: Percentages are per-spec (N varies by spec: ${nRange}); showing items with >= ${minUsagePct}% usage. ` +
@@ -111,7 +107,6 @@ export function buildTopConsumablesRowData(
     'Consumable',
     'Usage %',
     'Parses (n/N)',
-    'vs Wowhead Tier',
   ];
 
   const sortedSpecs = [...dataset.specs].sort((a, b) =>
@@ -137,7 +132,6 @@ export function buildTopConsumablesRowData(
           usagePct: item.pct,
           count: item.count,
           sampled: spec.parsesSampled,
-          vsWowheadTier: item.vsWowheadTier,
         });
         rows.push([
           spec.className,
@@ -147,7 +141,6 @@ export function buildTopConsumablesRowData(
           item.name,
           `${item.pct}%`,
           `${item.count}/${spec.parsesSampled}`,
-          item.vsWowheadTier,
         ]);
       }
     }
@@ -191,23 +184,13 @@ function repeatCellReq(
   };
 }
 
-function tierBadgeStyle(tier: WowheadTierMatch): { bg: RgbColor; fg: RgbColor } {
-  if (tier === 'Primary' || tier === 'Standards: Minimum') {
-    return { bg: { red: 0.12, green: 0.25, blue: 0.18 }, fg: DARK_THEME.okText };
-  }
-  if (tier === 'Alternative' || tier === 'Standards: Good' || tier === 'Standards: Luxury') {
-    return { bg: DARK_THEME.softBg, fg: DARK_THEME.softText };
-  }
-  return { bg: DARK_THEME.reviewBg, fg: DARK_THEME.reviewText };
-}
-
 export function buildTopConsumablesFormatRequests(input: {
   tab: WorkbookTabInfo;
   meta: TopConsumablesRowMeta[];
   tableHeaderRowIndex?: number;
 }): Array<Record<string, unknown>> {
   const { tab, meta, tableHeaderRowIndex = 6 } = input;
-  const cols = 8;
+  const cols = 7;
   const totalRows = tableHeaderRowIndex + 1 + meta.length;
   const reqs: Array<Record<string, unknown>> = [];
   const baseFont = { fontFamily: 'Roboto', fontSize: 10, foregroundColor: DARK_THEME.textPrimary, bold: false };
@@ -218,16 +201,16 @@ export function buildTopConsumablesFormatRequests(input: {
     bottom: { style: 'SOLID_MEDIUM', width: 2, color: DARK_THEME.borderHeader },
   };
 
-  // Clear any prior merges in the header/description block before re-applying (strictly idempotent)
+  // Clear any prior merges (incl. legacy 8-col A:H merges) before re-applying (strictly idempotent)
   if (tableHeaderRowIndex > 0) {
     reqs.push({
       unmergeCells: {
-        range: gridRange(tab.sheetId, 0, tableHeaderRowIndex + 1, 0, cols),
+        range: gridRange(tab.sheetId, 0, tableHeaderRowIndex + 1, 0, Math.max(tab.columnCount, cols + 1)),
       },
     });
   }
 
-  // Resize grid + freeze down through the table header row (not frozenColumnCount so merged A:H banner rows are valid)
+  // Resize grid + freeze down through the table header row (frozenColumnCount=0 so merged A:G banner rows are valid)
   reqs.push({
     updateSheetProperties: {
       properties: {
@@ -244,17 +227,19 @@ export function buildTopConsumablesFormatRequests(input: {
     },
   });
 
-  // Base dark background for populated region
+  // Base dark background across populated rows & any trailing legacy columns (wipes old col H badges cleanly)
   reqs.push(
     repeatCellReq(
-      gridRange(tab.sheetId, 0, Math.max(totalRows, 2), 0, cols),
+      gridRange(tab.sheetId, 0, Math.max(totalRows, 2), 0, Math.max(tab.columnCount, cols + 1)),
       {
         backgroundColor: DARK_THEME.bgBase,
         textFormat: baseFont,
+        horizontalAlignment: 'LEFT',
         verticalAlignment: 'MIDDLE',
         wrapStrategy: 'CLIP',
+        borders: {},
       },
-      'userEnteredFormat(backgroundColor,textFormat,verticalAlignment,wrapStrategy)',
+      'userEnteredFormat(backgroundColor,textFormat,horizontalAlignment,verticalAlignment,wrapStrategy,borders)',
     ),
   );
 
@@ -369,12 +354,11 @@ export function buildTopConsumablesFormatRequests(input: {
     },
   );
 
-  // Zebra striping + usage % / tier highlights for data rows
+  // Zebra striping + usage % highlights for data rows
   for (let i = 0; i < meta.length; i++) {
     const rowIdx = tableHeaderRowIndex + 1 + i;
     const m = meta[i];
     const rowBg = i % 2 === 1 ? DARK_THEME.bgAltRow : DARK_THEME.bgBase;
-    const badge = tierBadgeStyle(m.vsWowheadTier);
     const usageColor = m.usagePct >= 75
       ? DARK_THEME.okText
       : m.usagePct >= 30
@@ -403,20 +387,11 @@ export function buildTopConsumablesFormatRequests(input: {
         },
         'userEnteredFormat(horizontalAlignment,textFormat)',
       ),
-      repeatCellReq(
-        gridRange(tab.sheetId, rowIdx, rowIdx + 1, 7, 8),
-        {
-          backgroundColor: badge.bg,
-          horizontalAlignment: 'CENTER',
-          textFormat: { ...baseFont, bold: true, foregroundColor: badge.fg },
-        },
-        'userEnteredFormat(backgroundColor,horizontalAlignment,textFormat)',
-      ),
     );
   }
 
-  // Column widths
-  const widths = [100, 130, 80, 120, 260, 90, 105, 145];
+  // Column widths (A..G)
+  const widths = [100, 130, 80, 120, 280, 90, 110];
   widths.forEach((pixelSize, colIdx) => {
     reqs.push({
       updateDimensionProperties: {
@@ -547,10 +522,11 @@ export class TopConsumablesSheetWriter {
         createdTab = true;
       }
 
-      const encodedTab = encodeURIComponent(`${quoteSheetTab(tab.title)}!A:H`);
-      await this.sheets.clearValues(`/v4/spreadsheets/${encodeURIComponent(sheetId)}/values/${encodedTab}:clear`);
+      // Clear A:H (including any legacy col H) before writing the 7-column A:G table
+      const clearRange = encodeURIComponent(`${quoteSheetTab(tab.title)}!A:H`);
+      await this.sheets.clearValues(`/v4/spreadsheets/${encodeURIComponent(sheetId)}/values/${clearRange}:clear`);
 
-      const writeRange = encodeURIComponent(`${quoteSheetTab(tab.title)}!A1:H${rows.length}`);
+      const writeRange = encodeURIComponent(`${quoteSheetTab(tab.title)}!A1:G${rows.length}`);
       await this.sheets.updateValues(
         `/v4/spreadsheets/${encodeURIComponent(sheetId)}/values/${writeRange}?valueInputOption=USER_ENTERED`,
         { values: rows },

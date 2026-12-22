@@ -87,10 +87,9 @@ test('T23: committed src/data/forever-top-consumables.json covers all 28 specs w
   assert.match(descriptionRows[3][0], /Category \/ Consumable/);
   assert.match(descriptionRows[4][0], /per-spec/);
   assert.deepStrictEqual(rows[tableHeaderRowIndex], header);
-  assert.equal(header.length, 8);
-  assert.equal(header[0], 'Class');
-  assert.equal(header[7], 'vs Wowhead Tier');
+  assert.deepStrictEqual(header, ['Class', 'Spec', 'Role', 'Category', 'Consumable', 'Usage %', 'Parses (n/N)']);
   assert.equal(rows.length, descriptionRows.length + 1 + meta.length);
+  assert.ok(!descriptionRows.some(r => /vs Wowhead Tier/i.test(r[0])), 'description must not mention removed vs Wowhead Tier column');
   assert.ok(meta.length >= 400, `expected >= 400 sheet data rows, got ${meta.length}`);
   const uniqueSpecsInSheet = new Set(meta.map(m => `${m.className}|${m.specName}|${m.role}`));
   assert.equal(uniqueSpecsInSheet.size, 28, 'all 28 specs must appear on Top Consumables sheet');
@@ -403,6 +402,7 @@ test('T23: TopConsumablesSheetWriter creates tab, writes sorted rows, applies da
   const filterReq = fmtBatch.requests.find(r => r.setBasicFilter);
   assert.equal(filterReq?.setBasicFilter?.filter?.range?.startRowIndex, 6);
   assert.equal(filterReq?.setBasicFilter?.filter?.range?.endRowIndex, res1.rowsWritten);
+  assert.equal(filterReq?.setBasicFilter?.filter?.range?.endColumnIndex, 7);
   assert.ok(fmtBatch.requests.some(r => r.unmergeCells), 'must unmerge before re-merging for idempotency');
   assert.equal(fmtBatch.requests.filter(r => r.mergeCells).length, 5, 'must merge the 5 text rows of the description block');
 
