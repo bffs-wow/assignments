@@ -41,3 +41,45 @@ The ordinal cast(s) of the event an assignment covers — a single number (`1`) 
 
 **assignment**:
 One deliverable row: `event`, `occurrence`, `roleTag`, `timingOffset` (seconds relative to the event; negative = pre-call, fractional allowed), `spellName`, `notes`, and `spellId` (plus optional `tts` / `cd` metadata).
+
+### Raider performance & consumables review
+
+**raider review workbook**:
+The guild's shared Google Sheets workbook for post-raid performance and consumables review (*Best Friends Forever Raider Review*). Distinct from the live-follow raid sheet used during pulls.
+_Avoid_: "the review spreadsheet", "the raid sheet"
+
+**snapshot**:
+An immutable, append-only record of raw per-fight observations and metrics for one raider on one boss fight during a raid night. Historical trends and sheet regenerations read snapshots rather than re-querying logs.
+_Avoid_: "cached fight", "log dump"
+
+**improvement point**:
+One actionable, fixable finding for a raider, classified by severity: **HARD** (sustained preparedness failure below the coverage threshold), **SOFT** (partial preparedness coverage, below-target ilvl-bracket parse, or avoidable deaths/mechanics), or **REVIEW** (needs officer verification, zero penalty).
+_Avoid_: "penalty", "demerit", "strike"
+
+**coverage**:
+The share of evaluated raid pulls on which a raider satisfied a preparedness requirement, expressed as a percentage and pull ratio (e.g., `38% (3/8 pulls)`). Determines whether a preparedness gap is **HARD** (`< 50%`), **SOFT** (`50–99%`), or clean (`100%`).
+_Avoid_: "uptime" (reserved for aura/debuff duration within a single fight)
+
+**known raider**:
+A curated guild member entry used to seed report discovery (when paired with a Warcraft Logs character ID) and establish guild eligibility (including name-only entries for members who only appear in personal logs).
+_Avoid_: "seed player", "whitelist member"
+
+**Guild Expectation**:
+The officer-assigned enforcement tier on a consumable item — `Required`, `Nice to Have`, `Low Priority`, `Ignore`, or `TBD` — set directly by officers on the **All Consumables** tab.
+_Avoid_: "guide tier", "Wowhead tier" (those reflect external guide recommendations, not guild policy)
+
+**All Consumables tab**:
+The officer-curated master consumables tab in the raider review workbook where officers set each spec's **Guild Expectation**; serves as the human-edited source of truth for guild consumables policy.
+_Avoid_: "master list", "raw consumables tab"
+
+**Required Consumables tab**:
+The simplified, one-row-per-policy-spec tab derived deterministically from the **All Consumables** tab, showing only the guild's enforced required consumables and any excluded TBD items.
+_Avoid_: "policy sheet", "enforced tab"
+
+**Top Consumables tab**:
+The empirical reference tab in the raider review workbook summarizing actual consumable usage percentages across top-100 Warcraft Logs parses per class/spec, used as evidence when officers set **Guild Expectation** tiers.
+_Avoid_: "BiS consumables tab", "leaderboard tab"
+
+**spec alias map**:
+The canonical mapping between every class/spec/role variant observed in Warcraft Logs (all 28 spec-role combinations, including Feral Tank vs Feral DPS and Rogue specs) and its corresponding guild policy entry.
+_Avoid_: "spec table", "role map"
