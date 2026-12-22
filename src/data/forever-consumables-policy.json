@@ -1,0 +1,1264 @@
+{
+  "schemaVersion": "1.0.0",
+  "policyVersion": "2026-12-22",
+  "generatedAt": "2026-12-22T17:44:36.050Z",
+  "sourceTab": "All Consumables",
+  "workbookTitle": "Best Friends Forever Raider Review",
+  "sourceRowCount": 690,
+  "sourceRequiredRowCount": 145,
+  "policySpecCount": 18,
+  "derivationRules": [
+    "Split Druid Feral into Feral DPS (Role=DPS) and Feral Tank (Role=Tank); Rogue policy uses Spec=All (Subtlety non-required extras excluded).",
+    "DPS on-use combat/mana potions are excluded from Required enforcement; Healers keep all required mana potion tiers; Tanks keep Greater Stoneshield Potion.",
+    "Resource Recovery items (Dark/Demonic Runes, Thistle Tea, Healthstones) are excluded entirely, even if listed under Potions.",
+    "Multiple Required foods per spec condense into a single \"Food (pick 1)\" set joined by \" / \".",
+    "Duplicate items within a spec+section are deduplicated while retaining the union of their types/notes.",
+    "Mutually exclusive 1-slot picks (Hunter Ammo, multi-option Weapon Buffs, Food) are grouped as \"one of: a / b\"; distinct buff-type Elixirs stay additive (\"; \").",
+    "TBD items (Guild Expectation = TBD or \"?\" in item text, e.g. Hunter Flask and Hunter Major Mana Potion) are excluded from required enforcement and listed in the TBD footnote."
+  ],
+  "aliasMap": {
+    "druid:balance": "Druid/Balance",
+    "druid:feral-dps": "Druid/Feral DPS",
+    "druid:feral-tank": "Druid/Feral Tank",
+    "druid:restoration": "Druid/Restoration",
+    "hunter:beast-mastery": "Hunter/All",
+    "hunter:marksmanship": "Hunter/All",
+    "hunter:survival": "Hunter/All",
+    "mage:arcane": "Mage/All",
+    "mage:fire": "Mage/All",
+    "mage:frost": "Mage/All",
+    "paladin:holy": "Paladin/Holy",
+    "paladin:protection": "Paladin/Protection",
+    "paladin:retribution": "Paladin/Retribution",
+    "priest:discipline": "Priest/Holy/Discipline",
+    "priest:holy": "Priest/Holy/Discipline",
+    "priest:shadow": "Priest/Shadow",
+    "rogue:assassination": "Rogue/All",
+    "rogue:combat": "Rogue/All",
+    "rogue:subtlety": "Rogue/All",
+    "shaman:elemental": "Shaman/Elemental",
+    "shaman:enhancement": "Shaman/Enhancement",
+    "shaman:restoration": "Shaman/Restoration",
+    "warlock:affliction": "Warlock/All",
+    "warlock:demonology": "Warlock/All",
+    "warlock:destruction": "Warlock/All",
+    "warrior:arms": "Warrior/Arms/Fury",
+    "warrior:fury": "Warrior/Arms/Fury",
+    "warrior:protection": "Warrior/Protection"
+  },
+  "wclAliasMap": {
+    "Druid/Balance": "Druid/Balance",
+    "Druid/Feral/DPS": "Druid/Feral DPS",
+    "Druid/Feral/Tank": "Druid/Feral Tank",
+    "Druid/Feral DPS": "Druid/Feral DPS",
+    "Druid/Feral Tank": "Druid/Feral Tank",
+    "Druid/Restoration": "Druid/Restoration",
+    "Hunter/All": "Hunter/All",
+    "Hunter/Beast Mastery": "Hunter/All",
+    "Hunter/BeastMastery": "Hunter/All",
+    "Hunter/Marksmanship": "Hunter/All",
+    "Hunter/Survival": "Hunter/All",
+    "Mage/All": "Mage/All",
+    "Mage/Arcane": "Mage/All",
+    "Mage/Fire": "Mage/All",
+    "Mage/Frost": "Mage/All",
+    "Paladin/Holy": "Paladin/Holy",
+    "Paladin/Protection": "Paladin/Protection",
+    "Paladin/Retribution": "Paladin/Retribution",
+    "Priest/Discipline": "Priest/Holy/Discipline",
+    "Priest/Holy": "Priest/Holy/Discipline",
+    "Priest/Holy/Discipline": "Priest/Holy/Discipline",
+    "Priest/Shadow": "Priest/Shadow",
+    "Rogue/All": "Rogue/All",
+    "Rogue/Assassination": "Rogue/All",
+    "Rogue/Combat": "Rogue/All",
+    "Rogue/Subtlety": "Rogue/All",
+    "Shaman/Elemental": "Shaman/Elemental",
+    "Shaman/Enhancement": "Shaman/Enhancement",
+    "Shaman/Restoration": "Shaman/Restoration",
+    "Warlock/Affliction": "Warlock/All",
+    "Warlock/All": "Warlock/All",
+    "Warlock/Demonology": "Warlock/All",
+    "Warlock/Destruction": "Warlock/All",
+    "Warrior/Arms": "Warrior/Arms/Fury",
+    "Warrior/Arms/Fury": "Warrior/Arms/Fury",
+    "Warrior/Fury": "Warrior/Arms/Fury",
+    "Warrior/Protection": "Warrior/Protection"
+  },
+  "tbdItems": [
+    {
+      "policyKey": "Hunter/All",
+      "class": "Hunter",
+      "spec": "All",
+      "role": "DPS",
+      "section": "Flasks",
+      "item": "Flask of Distilled Wisdom OR Major Mana?",
+      "reason": "Pending officer decision (\"?\" in item text on All Consumables tab)"
+    },
+    {
+      "policyKey": "Hunter/All",
+      "class": "Hunter",
+      "spec": "All",
+      "role": "DPS",
+      "section": "Potions",
+      "item": "Major Mana Potion",
+      "reason": "Marked TBD on All Consumables tab (pending officer decision)"
+    }
+  ],
+  "specs": {
+    "Druid/Balance": {
+      "policyKey": "Druid/Balance",
+      "class": "Druid",
+      "spec": "Balance",
+      "role": "DPS",
+      "flask": {
+        "mode": "all",
+        "items": [
+          "Flask of Supreme Power"
+        ],
+        "types": [
+          "Spell Power"
+        ],
+        "notes": [
+          "Limit: 1 total — +150 Spell Power"
+        ]
+      },
+      "elixirs": [
+        {
+          "item": "Elixir of Nature Power",
+          "types": [
+            "Nature"
+          ],
+          "notes": [
+            "Limit: 1 per buff type — +40 Nature damage"
+          ]
+        },
+        {
+          "item": "Mongoose/Elixir of Sages (Any 2% crit)",
+          "types": [
+            "Stat and Crit"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        }
+      ],
+      "weaponBuff": {
+        "mode": "all",
+        "items": [
+          "Wizard Oil"
+        ],
+        "types": [
+          "Spell Power"
+        ],
+        "notes": [
+          "Limit: 1 per weapon — +24 Spell Power"
+        ]
+      },
+      "food": [
+        "Soaring Pamplona (Relevant food)",
+        "Baked Salmon",
+        "Nightfin Soup"
+      ],
+      "potions": [],
+      "ammo": null,
+      "special": [],
+      "tbdItems": []
+    },
+    "Druid/Feral DPS": {
+      "policyKey": "Druid/Feral DPS",
+      "class": "Druid",
+      "spec": "Feral DPS",
+      "role": "DPS",
+      "flask": null,
+      "elixirs": [
+        {
+          "item": "Elixir of the Mongoose",
+          "types": [
+            "Agility"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Elixir of Greater Strength",
+          "types": [
+            "Strength"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Elixir of Minor Force",
+          "types": [
+            "Weapon Damage"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        }
+      ],
+      "weaponBuff": {
+        "mode": "all",
+        "items": [
+          "Dense Weightstone"
+        ],
+        "types": [
+          "Weapon Buffs"
+        ],
+        "notes": [
+          "Limit: 1 per weapon"
+        ]
+      },
+      "food": [
+        "Flank au Poivre/Any food",
+        "Swiftstrike Steak",
+        "Bear Bruscitti",
+        "Smoked Desert Dumplings",
+        "Steaming Stag Steak"
+      ],
+      "potions": [],
+      "ammo": null,
+      "special": [],
+      "tbdItems": []
+    },
+    "Druid/Feral Tank": {
+      "policyKey": "Druid/Feral Tank",
+      "class": "Druid",
+      "spec": "Feral Tank",
+      "role": "Tank",
+      "flask": {
+        "mode": "all",
+        "items": [
+          "Flask of the Titans"
+        ],
+        "types": [
+          "Health"
+        ],
+        "notes": [
+          "Limit: 1 total"
+        ]
+      },
+      "elixirs": [
+        {
+          "item": "Elixir of the Mongoose/Any 2% Crit",
+          "types": [
+            "Agility"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Elixir of the Phalanx",
+          "types": [
+            "Armor"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Gift of Arthas",
+          "types": [
+            "Enemy Damage Taken"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Elixir of Minor Force",
+          "types": [
+            "Physical Damage"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        }
+      ],
+      "weaponBuff": {
+        "mode": "pick_one",
+        "items": [
+          "Dense Weightstone",
+          "Dense Sharpening Stone"
+        ],
+        "types": [
+          "Mace / Staff",
+          "Polearm"
+        ],
+        "notes": [
+          "Limit: 1 per weapon"
+        ]
+      },
+      "food": [
+        "Clam Linguine/any food",
+        "Savory Turtle Stew",
+        "Bear Bruscitti",
+        "Steaming Stag Steak"
+      ],
+      "potions": [
+        "Greater Stoneshield Potion"
+      ],
+      "ammo": null,
+      "special": [
+        "Rumsey Rum Black Label/Some Alcohol"
+      ],
+      "tbdItems": []
+    },
+    "Druid/Restoration": {
+      "policyKey": "Druid/Restoration",
+      "class": "Druid",
+      "spec": "Restoration",
+      "role": "Healer",
+      "flask": {
+        "mode": "all",
+        "items": [
+          "Flask of Distilled Wisdom"
+        ],
+        "types": [
+          "Mana"
+        ],
+        "notes": [
+          "Limit: 1 total"
+        ]
+      },
+      "elixirs": [
+        {
+          "item": "Greater Cleric's Elixir",
+          "types": [
+            "Healing Power"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Greater Mageblood Elixir",
+          "types": [
+            "Mana Regeneration"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Mongoose/any 2% crit/Elixir of Sages",
+          "types": [
+            "Spell Crit (2%)"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        }
+      ],
+      "weaponBuff": {
+        "mode": "all",
+        "items": [
+          "Lesser Mana Oil"
+        ],
+        "types": [
+          "Mana Regeneration"
+        ],
+        "notes": [
+          "Limit: 1 per weapon"
+        ]
+      },
+      "food": [
+        "Sage's Tea/any food",
+        "Wicked Smoothie",
+        "Alterac Manna Biscuit",
+        "Festival Dumplings"
+      ],
+      "potions": [
+        "Major Mana Potion",
+        "Superior/Greater Mana Potion"
+      ],
+      "ammo": null,
+      "special": [],
+      "tbdItems": []
+    },
+    "Hunter/All": {
+      "policyKey": "Hunter/All",
+      "class": "Hunter",
+      "spec": "All",
+      "role": "DPS",
+      "flask": null,
+      "flaskStatus": "tbd",
+      "flaskTbdNote": "Flask of Distilled Wisdom OR Major Mana?",
+      "elixirs": [
+        {
+          "item": "Elixir of the Mongoose",
+          "types": [
+            "Agility"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        }
+      ],
+      "weaponBuff": {
+        "mode": "all",
+        "items": [
+          "Lesser Mana Oil"
+        ],
+        "types": [
+          "Weapon Buffs"
+        ],
+        "notes": [
+          "Limit: 1 per weapon"
+        ]
+      },
+      "food": [
+        "Flank au Poivre/Any food"
+      ],
+      "potions": [],
+      "ammo": {
+        "mode": "pick_one",
+        "items": [
+          "Thorium Headed Arrow",
+          "Thorium Shells"
+        ],
+        "types": [
+          "Arrows / Bullets"
+        ],
+        "notes": [
+          "Equipped ammo slot"
+        ]
+      },
+      "special": [],
+      "tbdItems": [
+        {
+          "section": "Flasks",
+          "item": "Flask of Distilled Wisdom OR Major Mana?",
+          "reason": "Pending officer decision (\"?\" in item text on All Consumables tab)"
+        },
+        {
+          "section": "Potions",
+          "item": "Major Mana Potion",
+          "reason": "Marked TBD on All Consumables tab (pending officer decision)"
+        }
+      ]
+    },
+    "Mage/All": {
+      "policyKey": "Mage/All",
+      "class": "Mage",
+      "spec": "All",
+      "role": "DPS",
+      "flask": {
+        "mode": "all",
+        "items": [
+          "Flask of Supreme Power"
+        ],
+        "types": [
+          "Spell Power"
+        ],
+        "notes": [
+          "Limit: 1 total — +150 Spell Power"
+        ]
+      },
+      "elixirs": [
+        {
+          "item": "Elixir of the Mongoose/ Any 2% crit",
+          "types": [
+            "Spell Crit (2%, pick cheapest)"
+          ],
+          "notes": [
+            "Limit: 1 per buff type — +2% Critical Strike Chance"
+          ]
+        }
+      ],
+      "weaponBuff": {
+        "mode": "all",
+        "items": [
+          "Wizard Oil"
+        ],
+        "types": [
+          "Spell Power"
+        ],
+        "notes": [
+          "Limit: 1 per weapon — +24 Spell Power"
+        ]
+      },
+      "food": [
+        "Baked Salmon/Any food"
+      ],
+      "potions": [],
+      "ammo": null,
+      "special": [],
+      "tbdItems": []
+    },
+    "Paladin/Holy": {
+      "policyKey": "Paladin/Holy",
+      "class": "Paladin",
+      "spec": "Holy",
+      "role": "Healer",
+      "flask": {
+        "mode": "all",
+        "items": [
+          "Flask of Distilled Wisdom"
+        ],
+        "types": [
+          "Flasks"
+        ],
+        "notes": [
+          "Limit: 1 total"
+        ]
+      },
+      "elixirs": [
+        {
+          "item": "Greater Cleric's Elixir",
+          "types": [
+            "Healing Power"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Greater Mageblood Elixir",
+          "types": [
+            "Mana Regeneration"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Mongoose/any 2% crit/Elixir of the Owl",
+          "types": [
+            "Spell Crit (2%)"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        }
+      ],
+      "weaponBuff": {
+        "mode": "all",
+        "items": [
+          "Lesser Mana Oil"
+        ],
+        "types": [
+          "Weapon Buffs"
+        ],
+        "notes": [
+          "Limit: 1 per weapon"
+        ]
+      },
+      "food": [
+        "Sage's Tea/Any food"
+      ],
+      "potions": [
+        "Major Mana Potion",
+        "Superior/Greater Mana Potion"
+      ],
+      "ammo": null,
+      "special": [],
+      "tbdItems": []
+    },
+    "Paladin/Protection": {
+      "policyKey": "Paladin/Protection",
+      "class": "Paladin",
+      "spec": "Protection",
+      "role": "Tank",
+      "flask": {
+        "mode": "all",
+        "items": [
+          "Flask of the Titans"
+        ],
+        "types": [
+          "Health"
+        ],
+        "notes": [
+          "Limit: 1 total"
+        ]
+      },
+      "elixirs": [
+        {
+          "item": "Elixir of the Mongoose/any 2%",
+          "types": [
+            "Agility"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Elixir of the Phalanx",
+          "types": [
+            "Armor",
+            "Health"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Gift of Arthas",
+          "types": [
+            "Enemy Damage Taken"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Elixir of Holy Power",
+          "types": [
+            "Holy Power"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Elixir of Minor Force",
+          "types": [
+            "Physical Damage"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        }
+      ],
+      "weaponBuff": {
+        "mode": "all",
+        "items": [
+          "Frost Oil"
+        ],
+        "types": [
+          "Damage/Threat"
+        ],
+        "notes": [
+          "Limit: 1 per weapon"
+        ]
+      },
+      "food": [
+        "Baked Salmon/Any food"
+      ],
+      "potions": [
+        "Greater Stoneshield Potion"
+      ],
+      "ammo": null,
+      "special": [
+        "Rumsey Rum Black Label/Any Alcohol"
+      ],
+      "tbdItems": []
+    },
+    "Paladin/Retribution": {
+      "policyKey": "Paladin/Retribution",
+      "class": "Paladin",
+      "spec": "Retribution",
+      "role": "DPS",
+      "flask": {
+        "mode": "all",
+        "items": [
+          "Flask of Supreme Power"
+        ],
+        "types": [
+          "Flasks"
+        ],
+        "notes": [
+          "Limit: 1 total"
+        ]
+      },
+      "elixirs": [
+        {
+          "item": "Elixir of Holy Power",
+          "types": [
+            "Holy Power"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Elixir of the Mongoose/any 2%",
+          "types": [
+            "Spell Crit (2%)"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Elixir of Greater Strength",
+          "types": [
+            "Strength"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        }
+      ],
+      "weaponBuff": {
+        "mode": "pick_one",
+        "items": [
+          "Brilliant Wizard Oil",
+          "Shadow Oil"
+        ],
+        "types": [
+          "Weapon Buffs"
+        ],
+        "notes": [
+          "Limit: 1 per weapon — Shadow Oil (ST), Brilliant Wizard Oil (AoE)"
+        ]
+      },
+      "food": [
+        "Baked Salmon/Any food"
+      ],
+      "potions": [],
+      "ammo": null,
+      "special": [],
+      "tbdItems": []
+    },
+    "Priest/Holy/Discipline": {
+      "policyKey": "Priest/Holy/Discipline",
+      "class": "Priest",
+      "spec": "Holy/Discipline",
+      "role": "Healer",
+      "flask": {
+        "mode": "all",
+        "items": [
+          "Flask of Distilled Wisdom"
+        ],
+        "types": [
+          "Flasks"
+        ],
+        "notes": [
+          "Limit: 1 total"
+        ]
+      },
+      "elixirs": [
+        {
+          "item": "Greater Cleric's Elixir",
+          "types": [
+            "Healing Power"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Greater Mageblood Elixir",
+          "types": [
+            "Mana Regeneration"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Mongoose/any 2% crit/Elixir of the Whale",
+          "types": [
+            "Spell Crit (2%)"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        }
+      ],
+      "weaponBuff": {
+        "mode": "all",
+        "items": [
+          "Lesser Mana Oil"
+        ],
+        "types": [
+          "Weapon Buffs"
+        ],
+        "notes": [
+          "Limit: 1 per weapon"
+        ]
+      },
+      "food": [
+        "Sage's Tea/Any food"
+      ],
+      "potions": [
+        "Major Mana Potion",
+        "Superior/Greater Mana Potion"
+      ],
+      "ammo": null,
+      "special": [],
+      "tbdItems": []
+    },
+    "Priest/Shadow": {
+      "policyKey": "Priest/Shadow",
+      "class": "Priest",
+      "spec": "Shadow",
+      "role": "DPS",
+      "flask": {
+        "mode": "all",
+        "items": [
+          "Flask of Supreme Power"
+        ],
+        "types": [
+          "Flasks"
+        ],
+        "notes": [
+          "Limit: 1 total"
+        ]
+      },
+      "elixirs": [
+        {
+          "item": "Elixir of the Mongoose/ Any 2% crit/Owl",
+          "types": [
+            "Spell Crit (2%)"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        }
+      ],
+      "weaponBuff": {
+        "mode": "all",
+        "items": [
+          "Wizard Oil"
+        ],
+        "types": [
+          "Weapon Buffs"
+        ],
+        "notes": [
+          "Limit: 1 per weapon"
+        ]
+      },
+      "food": [
+        "Baked Salmon/Any food"
+      ],
+      "potions": [],
+      "ammo": null,
+      "special": [],
+      "tbdItems": []
+    },
+    "Rogue/All": {
+      "policyKey": "Rogue/All",
+      "class": "Rogue",
+      "spec": "All",
+      "role": "DPS",
+      "flask": null,
+      "elixirs": [
+        {
+          "item": "Elixir of the Mongoose",
+          "types": [
+            "Agility"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Elixir of Minor Force",
+          "types": [
+            "Weapon Buffs"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Elixir of Greater Strength",
+          "types": [
+            "Strength"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        }
+      ],
+      "weaponBuff": {
+        "mode": "pick_one",
+        "items": [
+          "Deadly Poison IV",
+          "Instant Poison VI",
+          "Elemental Sharpening Stone",
+          "Dense Weightstone"
+        ],
+        "types": [
+          "Poisons (MH Instant / OH Deadly)",
+          "Weapon Buffs"
+        ],
+        "notes": [
+          "Limit: 1 per weapon"
+        ]
+      },
+      "food": [
+        "Flank au Poivre/Any food",
+        "Mightfish Steak",
+        "Poached Sunscale Salmon",
+        "Swiftstrike Steak"
+      ],
+      "potions": [],
+      "ammo": null,
+      "special": [],
+      "tbdItems": []
+    },
+    "Shaman/Elemental": {
+      "policyKey": "Shaman/Elemental",
+      "class": "Shaman",
+      "spec": "Elemental",
+      "role": "DPS",
+      "flask": {
+        "mode": "all",
+        "items": [
+          "Flask of Supreme Power"
+        ],
+        "types": [
+          "Flasks"
+        ],
+        "notes": [
+          "Limit: 1 total"
+        ]
+      },
+      "elixirs": [
+        {
+          "item": "Elixir of Nature Power",
+          "types": [
+            "Nature Power Elixir"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Cheapest 2% Crit Elixir (Owl / Sages / Whale / Mongoose / Grizzly)",
+          "types": [
+            "Spell Crit (2%)"
+          ],
+          "notes": [
+            "Limit: 1 per buff type — Primary stats do NOT stack with class buffs"
+          ]
+        }
+      ],
+      "weaponBuff": {
+        "mode": "all",
+        "items": [
+          "Wizard Oil"
+        ],
+        "types": [
+          "Weapon Buffs"
+        ],
+        "notes": [
+          "Limit: 1 per weapon"
+        ]
+      },
+      "food": [
+        "Baked Salmon/Any food"
+      ],
+      "potions": [],
+      "ammo": null,
+      "special": [],
+      "tbdItems": []
+    },
+    "Shaman/Enhancement": {
+      "policyKey": "Shaman/Enhancement",
+      "class": "Shaman",
+      "spec": "Enhancement",
+      "role": "DPS",
+      "flask": {
+        "mode": "all",
+        "items": [
+          "Flask of Supreme Power"
+        ],
+        "types": [
+          "Flasks"
+        ],
+        "notes": [
+          "Limit: 1 total"
+        ]
+      },
+      "elixirs": [
+        {
+          "item": "Elixir of the Mongoose/any 2%",
+          "types": [
+            "Agility / Crit"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Elixir of Greater Strength",
+          "types": [
+            "Strength"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        }
+      ],
+      "weaponBuff": {
+        "mode": "all",
+        "items": [
+          "Shadow Oil/Stone/whatever is BIS"
+        ],
+        "types": [
+          "Weapon Buffs"
+        ],
+        "notes": [
+          "Limit: 1 per weapon"
+        ]
+      },
+      "food": [
+        "Bat Hachee/Any food"
+      ],
+      "potions": [],
+      "ammo": null,
+      "special": [],
+      "tbdItems": []
+    },
+    "Shaman/Restoration": {
+      "policyKey": "Shaman/Restoration",
+      "class": "Shaman",
+      "spec": "Restoration",
+      "role": "Healer",
+      "flask": {
+        "mode": "all",
+        "items": [
+          "Flask of Distilled Wisdom"
+        ],
+        "types": [
+          "Mana"
+        ],
+        "notes": [
+          "Limit: 1 total"
+        ]
+      },
+      "elixirs": [
+        {
+          "item": "Greater Cleric's Elixir",
+          "types": [
+            "Healing Power"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Greater Mageblood Elixir",
+          "types": [
+            "Mana Regeneration"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Elixir of the Mongoose/any 2%",
+          "types": [
+            "Spell Crit (2%)"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        }
+      ],
+      "weaponBuff": {
+        "mode": "all",
+        "items": [
+          "Lesser Mana Oil"
+        ],
+        "types": [
+          "Mana Regeneration"
+        ],
+        "notes": [
+          "Limit: 1 per weapon"
+        ]
+      },
+      "food": [
+        "Sage's Tea/Any food"
+      ],
+      "potions": [
+        "Major Mana Potion",
+        "Superior/Greater Mana Potion"
+      ],
+      "ammo": null,
+      "special": [],
+      "tbdItems": []
+    },
+    "Warlock/All": {
+      "policyKey": "Warlock/All",
+      "class": "Warlock",
+      "spec": "All",
+      "role": "DPS",
+      "flask": {
+        "mode": "all",
+        "items": [
+          "Flask of Supreme Power"
+        ],
+        "types": [
+          "Spell Power"
+        ],
+        "notes": [
+          "Limit: 1 total — Core raid"
+        ]
+      },
+      "elixirs": [
+        {
+          "item": "Elixir of Shadow Power",
+          "types": [
+            "Shadow Power"
+          ],
+          "notes": [
+            "Limit: 1 per buff type — Core raid"
+          ]
+        },
+        {
+          "item": "Mongoose/Elixir of Sages/Any 2% crit",
+          "types": [
+            "Spell Crit (2%, pick cheapest)"
+          ],
+          "notes": [
+            "Limit: 1 per buff type — Core raid"
+          ]
+        }
+      ],
+      "weaponBuff": {
+        "mode": "all",
+        "items": [
+          "Major Spellstone"
+        ],
+        "types": [
+          "Spell Power / Warlock Stones"
+        ],
+        "notes": [
+          "Limit: 1 per weapon — Core raid"
+        ]
+      },
+      "food": [
+        "Baked Salmon/Any food"
+      ],
+      "potions": [],
+      "ammo": null,
+      "special": [],
+      "tbdItems": []
+    },
+    "Warrior/Arms/Fury": {
+      "policyKey": "Warrior/Arms/Fury",
+      "class": "Warrior",
+      "spec": "Arms/Fury",
+      "role": "DPS",
+      "flask": null,
+      "elixirs": [
+        {
+          "item": "Elixir of the Mongoose/Any 2%",
+          "types": [
+            "Agility"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Elixir of Minor Force",
+          "types": [
+            "Physical Damage"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        }
+      ],
+      "weaponBuff": {
+        "mode": "pick_one",
+        "items": [
+          "Elemental Sharpening Stone",
+          "Dense Weightstone"
+        ],
+        "types": [
+          "Damage/Threat"
+        ],
+        "notes": [
+          "Limit: 1 per weapon"
+        ]
+      },
+      "food": [
+        "Bear Bruscitti/Any Food"
+      ],
+      "potions": [],
+      "ammo": null,
+      "special": [],
+      "tbdItems": []
+    },
+    "Warrior/Protection": {
+      "policyKey": "Warrior/Protection",
+      "class": "Warrior",
+      "spec": "Protection",
+      "role": "Tank",
+      "flask": {
+        "mode": "all",
+        "items": [
+          "Flask of the Titans"
+        ],
+        "types": [
+          "Health"
+        ],
+        "notes": [
+          "Limit: 1 total"
+        ]
+      },
+      "elixirs": [
+        {
+          "item": "Elixir of the Mongoose/Any 2%",
+          "types": [
+            "Agility"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Elixir of the Phalanx",
+          "types": [
+            "Armor"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Gift of Arthas",
+          "types": [
+            "Enemy Damage Taken"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Elixir of Minor Force",
+          "types": [
+            "Physical Damage"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        }
+      ],
+      "weaponBuff": {
+        "mode": "all",
+        "items": [
+          "Elemental Sharpening Stone"
+        ],
+        "types": [
+          "Damage/Threat"
+        ],
+        "notes": [
+          "Limit: 1 per weapon"
+        ]
+      },
+      "food": [
+        "Clam Linguine/Any food"
+      ],
+      "potions": [
+        "Greater Stoneshield Potion"
+      ],
+      "ammo": null,
+      "special": [
+        "Rumsey Rum Black Label/Any Alcohol"
+      ],
+      "tbdItems": []
+    }
+  }
+}

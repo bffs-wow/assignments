@@ -1,0 +1,343 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import {
+  REQUIRED_CONSUMABLES_HEADER,
+  REQUIRED_CONSUMABLES_TAB,
+  SOURCE_CONSUMABLES_TAB,
+  buildRequiredConsumablesFormatRequests,
+  deriveRequiredConsumablesPolicy,
+  publishRequiredConsumablesPolicy,
+  renderRequiredConsumablesSheetRows,
+  resolvePolicyForSpec,
+} from '../../src/performance/required-consumables-policy.ts';
+import type { RequiredConsumablesPolicyDocument } from '../../src/performance/required-consumables-policy.ts';
+import { DARK_THEME } from '../../src/performance/review-sheet-writer.ts';
+import type { SheetsAdapter } from '../../src/services/google-sheets.ts';
+
+const ALL_CONSUMABLES_HEADER = [
+  'Class',
+  'Spec',
+  'Role',
+  'Section',
+  'Type/Effect',
+  'Item',
+  'Tier (Primary/Alternative)',
+  'Notes (limit/cooldown)',
+  'Guild Expectation',
+];
+
+function makeFixtureRows(): string[][] {
+  return [
+    ALL_CONSUMABLES_HEADER,
+    // Druid Balance (DPS): DPS potion MUST be dropped; multiple foods condensed
+    ['Druid', 'Balance', 'DPS', 'Flasks', 'Spell Power', 'Flask of Supreme Power', 'Primary', 'Limit: 1 total', 'Required'],
+    ['Druid', 'Balance', 'DPS', 'Elixirs / Juju', 'Nature', 'Elixir of Nature Power', 'Primary', 'Limit: 1 per buff type', 'Required'],
+    ['Druid', 'Balance', 'DPS', 'Food', 'Intellect', 'Soaring Pamplona (Relevant food)', 'Primary', 'Limit: 1 total', 'Required'],
+    ['Druid', 'Balance', 'DPS', 'Food', 'Spell Power', 'Baked Salmon', 'Primary', 'Limit: 1 total', 'Required'],
+    ['Druid', 'Balance', 'DPS', 'Food', 'Spell Power', 'Nightfin Soup', 'Alternative', 'Limit: 1 total', 'Required'],
+    ['Druid', 'Balance', 'DPS', 'Potions', 'Damage (Spell Power)', 'Superior Spellblasting Potion or cheaper', 'Alternative', 'Shared 2m CD', 'Required'],
+    // Druid Feral DPS vs Feral Tank split by Role; DPS potions & Thistle Tea dropped; Tank Stoneshield + Rumsey kept
+    ['Druid', 'Feral', 'DPS', 'Elixirs / Juju', 'Agility', 'Elixir of the Mongoose', 'Primary', 'Limit: 1 per buff type', 'Required'],
+    ['Druid', 'Feral', 'DPS', 'Elixirs / Juju', 'Agility', 'Elixir of the Mongoose', 'Alternative', 'Duplicate entry', 'Required'],
+    ['Druid', 'Feral', 'DPS', 'Weapon Buffs', 'Weapon Buffs', 'Dense Weightstone', 'Primary', 'Limit: 1 per weapon', 'Required'],
+    ['Druid', 'Feral', 'DPS', 'Food', 'Food', 'Flank au Poivre/Any food', 'Primary', 'Limit: 1 total', 'Required'],
+    ['Druid', 'Feral', 'DPS', 'Food', 'Food', 'Swiftstrike Steak', 'Primary', 'Limit: 1 total', 'Required'],
+    ['Druid', 'Feral', 'DPS', 'Potions', 'Combat Potion', 'Potion of Beast Slaying', 'Primary', 'Shared 2m CD', 'Required'],
+    ['Druid', 'Feral', 'DPS', 'Resource Recovery', 'Energy', 'Thistle Tea', 'Primary', 'Shared 2m CD', 'Required'],
+    ['Druid', 'Feral', 'Tank', 'Flasks', 'Health', 'Flask of the Titans', 'Primary', 'Limit: 1 total', 'Required'],
+    ['Druid', 'Feral', 'Tank', 'Weapon Buffs', 'Mace / Staff', 'Dense Weightstone', 'Primary', 'Limit: 1 per weapon', 'Required'],
+    ['Druid', 'Feral', 'Tank', 'Weapon Buffs', 'Polearm', 'Dense Sharpening Stone', 'Primary', 'Limit: 1 per weapon', 'Required'],
+    ['Druid', 'Feral', 'Tank', 'Potions', 'Armor', 'Greater Stoneshield Potion', 'Primary', 'Shared 2m CD', 'Required'],
+    ['Druid', 'Feral', 'Tank', 'Special', 'Stamina (Drink)', 'Rumsey Rum Black Label/Some Alcohol', 'Primary', 'Separate effects', 'Required'],
+    // Hunter All: TBD flask ("?") and TBD Major Mana Potion excluded + Ammo pick-one
+    ['Hunter', 'All', 'DPS', 'Flasks', 'Flasks', 'Flask of Distilled Wisdom OR Major Mana?', 'Primary', 'Limit: 1 total', 'Required'],
+    ['Hunter', 'All', 'DPS', 'Elixirs / Juju', 'Agility', 'Elixir of the Mongoose', 'Primary', 'Limit: 1 per buff type', 'Required'],
+    ['Hunter', 'All', 'DPS', 'Weapon Buffs', 'Weapon Buffs', 'Lesser Mana Oil', 'Primary', 'Limit: 1 per weapon', 'Required'],
+    ['Hunter', 'All', 'DPS', 'Food', 'Food', 'Flank au Poivre/Any food', 'Primary', 'Limit: 1 total', 'Required'],
+    ['Hunter', 'All', 'DPS', 'Potions', 'Mana', 'Major Mana Potion', 'Primary', 'Shared 2m CD', 'TBD'],
+    ['Hunter', 'All', 'DPS', 'Ammo', 'Arrows / Bullets', 'Thorium Headed Arrow', 'Primary', 'Equipped ammo slot', 'Required'],
+    ['Hunter', 'All', 'DPS', 'Ammo', 'Arrows / Bullets', 'Thorium Shells', 'Primary', 'Equipped ammo slot', 'Required'],
+    // Paladin Protection: Elixir of the Phalanx duplicated under Armor + Health -> deduped with union of types
+    ['Paladin', 'Protection', 'Tank', 'Flasks', 'Health', 'Flask of the Titans', 'Primary', 'Limit: 1 total', 'Required'],
+    ['Paladin', 'Protection', 'Tank', 'Elixirs / Juju', 'Armor', 'Elixir of the Phalanx', 'Primary', 'Limit: 1 per buff type', 'Required'],
+    ['Paladin', 'Protection', 'Tank', 'Elixirs / Juju', 'Health', 'Elixir of the Phalanx', 'Primary', 'Limit: 1 per buff type', 'Required'],
+    ['Paladin', 'Protection', 'Tank', 'Potions', 'Armor', 'Greater Stoneshield Potion', 'Primary', 'Shared 2m CD', 'Required'],
+    // Paladin Retribution: mutually exclusive weapon oils
+    ['Paladin', 'Retribution', 'DPS', 'Weapon Buffs', 'Weapon Buffs', 'Brilliant Wizard Oil', 'Primary', 'AoE', 'Required'],
+    ['Paladin', 'Retribution', 'DPS', 'Weapon Buffs', 'Weapon Buffs', 'Shadow Oil', 'Primary', 'ST', 'Required'],
+    // Priest Holy/Discipline (Healer): keep mana potions, drop Dark Rune even when filed under Potions!
+    ['Priest', 'Holy/Discipline', 'Healer', 'Flasks', 'Flasks', 'Flask of Distilled Wisdom', 'Primary', 'Limit: 1 total', 'Required'],
+    ['Priest', 'Holy/Discipline', 'Healer', 'Potions', 'Potions', 'Major Mana Potion', 'Primary', 'Shared 2m CD', 'Required'],
+    ['Priest', 'Holy/Discipline', 'Healer', 'Potions', 'Potions', 'Superior/Greater Mana Potion', 'Primary', 'Shared 2m CD', 'Required'],
+    ['Priest', 'Holy/Discipline', 'Healer', 'Potions', 'Potions', 'Dark Rune/Demonic Rune', 'Primary', 'Shared 2m CD', 'Required'],
+    // Rogue: Spec=All kept, Spec=Subtlety ignored, Thistle Tea dropped
+    ['Rogue', 'All', 'DPS', 'Elixirs / Juju', 'Agility', 'Elixir of the Mongoose', 'Primary', 'Limit: 1 per buff type', 'Required'],
+    ['Rogue', 'All', 'DPS', 'Resource Recovery', 'Energy', 'Thistle Tea', 'Primary', 'Shared 2m CD', 'Required'],
+    ['Rogue', 'Subtlety', 'DPS', 'Food', 'Food', 'Extra Non-Required Food', 'Primary', 'Limit: 1 total', 'Nice to Have'],
+    ['Rogue', 'Subtlety', 'DPS', 'Elixirs / Juju', 'Agility', 'Subtlety Ignored Elixir', 'Primary', 'Limit: 1 per buff type', 'Required'],
+  ];
+}
+
+test('T25: deriveRequiredConsumablesPolicy enforces DPS potion drop, Resource Recovery exclusion, food condense, dedupe, Feral split, Rogue All, pick-one grouping, and TBD exclusion', () => {
+  const policy = deriveRequiredConsumablesPolicy(makeFixtureRows(), {
+    policyVersion: '2026-12-22',
+    generatedAt: '2026-12-22T17:00:00.000Z',
+    workbookTitle: 'Test Workbook',
+  });
+
+  // 8 specs in fixture (Rogue Subtlety ignored; Druid Feral split into 2)
+  assert.deepEqual(Object.keys(policy.specs), [
+    'Druid/Balance',
+    'Druid/Feral DPS',
+    'Druid/Feral Tank',
+    'Hunter/All',
+    'Paladin/Protection',
+    'Paladin/Retribution',
+    'Priest/Holy/Discipline',
+    'Rogue/All',
+  ]);
+  assert.equal(policy.policySpecCount, 8);
+
+  // Rule 2 & 4: Druid Balance drops DPS potion, condenses 3 foods
+  const bal = policy.specs['Druid/Balance'];
+  assert.deepEqual(bal.potions, []);
+  assert.deepEqual(bal.food, [
+    'Soaring Pamplona (Relevant food)',
+    'Baked Salmon',
+    'Nightfin Soup',
+  ]);
+
+  // Rule 1, 2, 3, 5, 8: Druid Feral split by Role; DPS drops potions & Thistle Tea, dedupes Mongoose; Tank keeps Stoneshield, Rumsey, both stones
+  const feralDps = policy.specs['Druid/Feral DPS'];
+  assert.equal(feralDps.role, 'DPS');
+  assert.deepEqual(feralDps.elixirs.map(e => e.item), ['Elixir of the Mongoose']);
+  assert.deepEqual(feralDps.weaponBuff?.items, ['Dense Weightstone']);
+  assert.equal(feralDps.weaponBuff?.mode, 'all');
+  assert.deepEqual(feralDps.potions, []);
+
+  const feralTank = policy.specs['Druid/Feral Tank'];
+  assert.equal(feralTank.role, 'Tank');
+  assert.deepEqual(feralTank.weaponBuff?.items, ['Dense Weightstone', 'Dense Sharpening Stone']);
+  assert.equal(feralTank.weaponBuff?.mode, 'pick_one');
+  assert.deepEqual(feralTank.potions, ['Greater Stoneshield Potion']);
+  assert.deepEqual(feralTank.special, ['Rumsey Rum Black Label/Some Alcohol']);
+
+  // Rule 5: Prot Paladin Elixir of the Phalanx deduplicated with union of Armor + Health types
+  const protPal = policy.specs['Paladin/Protection'];
+  assert.equal(protPal.elixirs.length, 1);
+  assert.equal(protPal.elixirs[0].item, 'Elixir of the Phalanx');
+  assert.deepEqual(protPal.elixirs[0].types, ['Armor', 'Health']);
+  assert.deepEqual(protPal.potions, ['Greater Stoneshield Potion']);
+
+  // Rule 6: Ret Paladin oils grouped as pick_one
+  const retPal = policy.specs['Paladin/Retribution'];
+  assert.equal(retPal.weaponBuff?.mode, 'pick_one');
+  assert.deepEqual(retPal.weaponBuff?.items, ['Brilliant Wizard Oil', 'Shadow Oil']);
+
+  // Rule 2 & 3: Priest Healer keeps both mana potions, drops Dark Rune even though misfiled under Potions
+  const priest = policy.specs['Priest/Holy/Discipline'];
+  assert.deepEqual(priest.potions, ['Major Mana Potion', 'Superior/Greater Mana Potion']);
+
+  // Rule 6 & 7: Hunter excludes TBD flask & TBD Major Mana Potion, groups Ammo pick-one
+  const hunter = policy.specs['Hunter/All'];
+  assert.equal(hunter.flask, null);
+  assert.equal(hunter.flaskStatus, 'tbd');
+  assert.deepEqual(hunter.potions, []);
+  assert.equal(hunter.ammo?.mode, 'pick_one');
+  assert.deepEqual(hunter.ammo?.items, ['Thorium Headed Arrow', 'Thorium Shells']);
+  assert.equal(policy.tbdItems.length, 2);
+
+  // Rendered sheet rows verification
+  const layout = renderRequiredConsumablesSheetRows(policy);
+  assert.deepEqual(layout.rows[0], [...REQUIRED_CONSUMABLES_HEADER]);
+  assert.equal(layout.dataRowCount, 8);
+
+  const hunterRow = layout.rows.find(r => r[0] === 'Hunter');
+  assert.ok(hunterRow);
+  assert.equal(hunterRow[3], 'TBD (pending decision)');
+  assert.equal(hunterRow[7], '—');
+  assert.equal(hunterRow[8], 'Ammo — one of: Thorium Headed Arrow / Thorium Shells');
+
+  const retRow = layout.rows.find(r => r[0] === 'Paladin' && r[1] === 'Retribution');
+  assert.equal(retRow?.[5], 'one of: Brilliant Wizard Oil / Shadow Oil');
+
+  const balRow = layout.rows.find(r => r[0] === 'Druid' && r[1] === 'Balance');
+  assert.equal(balRow?.[6], 'Soaring Pamplona (Relevant food) / Baked Salmon / Nightfin Soup');
+  assert.equal(balRow?.[7], '—');
+
+  // Footnote rows below the table mention both TBD items
+  const footnoteText = layout.rows.slice(layout.footnoteStartRow).flat().join('\n');
+  assert.match(footnoteText, /Flask of Distilled Wisdom OR Major Mana\?/);
+  assert.match(footnoteText, /Major Mana Potion/);
+});
+
+test('T25: committed src/data/forever-consumables-policy.json covers all 18 policy specs, all 28 standards aliases, and passes all rules', () => {
+  const policyPath = path.resolve('src/data/forever-consumables-policy.json');
+  const standardsPath = path.resolve('src/data/forever-standards.json');
+  const policy = JSON.parse(fs.readFileSync(policyPath, 'utf-8')) as RequiredConsumablesPolicyDocument;
+  const standards = JSON.parse(fs.readFileSync(standardsPath, 'utf-8')) as { specs: Record<string, unknown> };
+
+  assert.equal(policy.schemaVersion, '1.0.0');
+  assert.equal(policy.sourceTab, SOURCE_CONSUMABLES_TAB);
+  assert.equal(policy.policySpecCount, 18);
+  assert.equal(Object.keys(policy.specs).length, 18);
+
+  // Every single one of the 28 canonical specs in forever-standards.json maps to an existing policy row
+  const standardKeys = Object.keys(standards.specs);
+  assert.equal(standardKeys.length, 28);
+  for (const stdKey of standardKeys) {
+    const mapped = policy.aliasMap[stdKey];
+    assert.ok(mapped, `missing aliasMap entry for ${stdKey}`);
+    assert.ok(policy.specs[mapped], `aliasMap["${stdKey}"] -> "${mapped}" missing in policy.specs`);
+  }
+
+  // Spot-check WCL resolver across merged specs & Feral split
+  assert.equal(resolvePolicyForSpec(policy, { className: 'Hunter', specName: 'Marksmanship' })?.policyKey, 'Hunter/All');
+  assert.equal(resolvePolicyForSpec(policy, { className: 'Hunter', specName: 'Beast Mastery' })?.policyKey, 'Hunter/All');
+  assert.equal(resolvePolicyForSpec(policy, { className: 'Mage', specName: 'Fire' })?.policyKey, 'Mage/All');
+  assert.equal(resolvePolicyForSpec(policy, { className: 'Warlock', specName: 'Destruction' })?.policyKey, 'Warlock/All');
+  assert.equal(resolvePolicyForSpec(policy, { className: 'Priest', specName: 'Discipline' })?.policyKey, 'Priest/Holy/Discipline');
+  assert.equal(resolvePolicyForSpec(policy, { className: 'Warrior', specName: 'Fury' })?.policyKey, 'Warrior/Arms/Fury');
+  assert.equal(resolvePolicyForSpec(policy, { className: 'Rogue', specName: 'Subtlety' })?.policyKey, 'Rogue/All');
+  assert.equal(resolvePolicyForSpec(policy, { className: 'Druid', specName: 'Feral', role: 'DPS' })?.policyKey, 'Druid/Feral DPS');
+  assert.equal(resolvePolicyForSpec(policy, { className: 'Druid', specName: 'Feral', role: 'Tank' })?.policyKey, 'Druid/Feral Tank');
+
+  // Verify zero DPS potions and zero Resource Recovery leaks across all 18 specs
+  for (const sp of Object.values(policy.specs)) {
+    if (sp.role === 'DPS') {
+      assert.deepEqual(sp.potions, [], `${sp.policyKey} (DPS) must have 0 required potions`);
+    }
+    const allText = JSON.stringify(sp);
+    assert.equal(/\b(dark rune|demonic rune|thistle tea|healthstone)\b/i.test(allText), false, `Resource Recovery leaked into ${sp.policyKey}`);
+  }
+
+  // Verify Prot Paladin Elixir of the Phalanx deduplicated
+  const protPal = policy.specs['Paladin/Protection'];
+  const phalanxEntries = protPal.elixirs.filter(e => e.item === 'Elixir of the Phalanx');
+  assert.equal(phalanxEntries.length, 1);
+  assert.deepEqual(phalanxEntries[0].types, ['Armor', 'Health']);
+});
+
+test('T25: publishRequiredConsumablesPolicy creates tab, applies idempotent dark-mode styling, and writes JSON without touching other tabs', async (t) => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 't25-pub-'));
+  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+  const jsonOut = path.join(tmpDir, 'forever-consumables-policy.json');
+
+  const tabs = [
+    { sheetId: 10, title: 'Summary', index: 0, rowCount: 200, columnCount: 26 },
+    { sheetId: 20, title: 'All Consumables', index: 1, rowCount: 800, columnCount: 9 },
+  ];
+  const writes: Array<{ path: string; values: string[][] }> = [];
+  const batches: Array<Array<Record<string, any>>> = [];
+
+  const adapter: SheetsAdapter = {
+    async tokenRequest() {
+      return { access_token: 'tok-t25', expires_in: 3600 };
+    },
+    async request(reqPath) {
+      if (reqPath.includes('fields=properties(title)')) {
+        return {
+          properties: { title: 'BFFs Forever Raider Review' },
+          sheets: tabs.map(tb => ({
+            properties: {
+              sheetId: tb.sheetId,
+              title: tb.title,
+              index: tb.index,
+              gridProperties: { rowCount: tb.rowCount, columnCount: tb.columnCount },
+            },
+          })),
+        };
+      }
+      if (reqPath.includes('/values/')) {
+        return { values: makeFixtureRows() };
+      }
+      throw new Error(`unexpected GET: ${reqPath}`);
+    },
+    async clearValues() {
+      return {};
+    },
+    async updateValues(reqPath, _tok, body) {
+      writes.push({ path: reqPath, values: body.values as string[][] });
+      return {};
+    },
+    async batchUpdate(_path, _tok, body) {
+      const reqs = body.requests as Array<Record<string, any>>;
+      batches.push(reqs);
+      if (reqs[0]?.addSheet) {
+        const created = {
+          sheetId: 99,
+          title: REQUIRED_CONSUMABLES_TAB,
+          index: tabs.length,
+          rowCount: 100,
+          columnCount: 9,
+        };
+        tabs.push(created);
+        return {
+          replies: [
+            {
+              addSheet: {
+                properties: {
+                  sheetId: created.sheetId,
+                  title: created.title,
+                  index: created.index,
+                  gridProperties: { rowCount: created.rowCount, columnCount: created.columnCount },
+                },
+              },
+            },
+          ],
+        };
+      }
+      return {};
+    },
+  };
+
+  const res1 = await publishRequiredConsumablesPolicy({
+    adapter,
+    sheetId: 'sheet-t25',
+    jsonOutputPath: jsonOut,
+    policyVersion: '2026-12-22',
+    generatedAt: '2026-12-22T17:30:00.000Z',
+    env: { GOOGLE_CLIENT_ID: 'c', GOOGLE_CLIENT_SECRET: 's', GOOGLE_REFRESH_TOKEN: 'r', GOOGLE_SHEET_ID: 'sheet-t25' },
+    log: () => {},
+    logError: () => {},
+  });
+
+  assert.equal(res1.ok, true);
+  assert.equal(res1.createdTab, true);
+  assert.equal(res1.policySpecCount, 8);
+  assert.equal(res1.formatted, true);
+  assert.ok(fs.existsSync(jsonOut));
+
+  // Verify dark-mode formatting & frozen header + BasicFilter
+  const fmt1 = batches[1];
+  assert.ok(fmt1.some(r => r.updateSheetProperties?.properties?.gridProperties?.frozenRowCount === 1));
+  assert.ok(fmt1.some(r => r.setBasicFilter?.filter?.range?.endRowIndex === 9));
+  assert.ok(fmt1.some(r => JSON.stringify(r.repeatCell?.cell?.userEnteredFormat?.backgroundColor) === JSON.stringify(DARK_THEME.bgBase)));
+  assert.ok(fmt1.some(r => JSON.stringify(r.repeatCell?.cell?.userEnteredFormat?.textFormat?.foregroundColor) === JSON.stringify(DARK_THEME.softText)));
+
+  // Second run on existing tab must be 100% idempotent
+  const res2 = await publishRequiredConsumablesPolicy({
+    adapter,
+    sheetId: 'sheet-t25',
+    jsonOutputPath: jsonOut,
+    policyVersion: '2026-12-22',
+    generatedAt: '2026-12-22T17:30:00.000Z',
+    env: { GOOGLE_CLIENT_ID: 'c', GOOGLE_CLIENT_SECRET: 's', GOOGLE_REFRESH_TOKEN: 'r', GOOGLE_SHEET_ID: 'sheet-t25' },
+    log: () => {},
+    logError: () => {},
+  });
+
+  assert.equal(res2.ok, true);
+  assert.equal(res2.createdTab, false);
+  assert.deepEqual(writes[1].values, writes[0].values);
+  assert.deepEqual(batches[2], fmt1);
+
+  // Verify buildRequiredConsumablesFormatRequests is pure
+  const layout = renderRequiredConsumablesSheetRows(res1.policy!);
+  const pureA = buildRequiredConsumablesFormatRequests(tabs[2], layout);
+  const pureB = buildRequiredConsumablesFormatRequests(tabs[2], layout);
+  assert.deepEqual(pureA, pureB);
+});
