@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "policyVersion": "2026-12-22",
-  "generatedAt": "2026-12-22T18:21:26.514Z",
+  "generatedAt": "2026-12-22T18:36:18.214Z",
   "sourceTab": "All Consumables",
   "workbookTitle": "Best Friends Forever Raider Review",
   "sourceRowCount": 691,
@@ -11,7 +11,7 @@
     "Split Druid Feral into Feral DPS (Role=DPS) and Feral Tank (Role=Tank); Rogue policy uses Spec=All (Subtlety non-required extras excluded).",
     "DPS on-use combat potions are excluded from Required enforcement; Healers and Hunters keep required mana potions; Tanks keep Greater Stoneshield Potion.",
     "Resource Recovery rows marked Required are included (normalized into the Resource Recovery column: Dark Rune/Demonic Rune for healers & Hunters; Thistle Tea for Feral DPS & Rogues; non-required rows stay excluded).",
-    "Multiple Required foods per spec condense into a single \"Food (pick 1)\" set joined by \" / \".",
+    "Food (pick 1) picks the single best Required food per spec (first Required row preferring Tier=Primary, stripping qualifiers like \"(Relevant food)\" / \"/Any food\") and formats consistently as \"<Best> / Any Relevant\" (full food list retained in JSON metadata).",
     "Duplicate items within a spec+section are deduplicated while retaining the union of their types/notes.",
     "Mutually exclusive 1-slot picks (Hunter Ammo, Ret Paladin weapon oils, Feral Tank stones, Food) are grouped as \"one of: a / b\"; distinct buff-type Elixirs and Rogue dual-wield Poisons + Elemental Sharpening Stone stay additive (\"; \").",
     "Rule 4B (Elemental Sharpening Stone): if Elemental Sharpening Stone works for a class/spec, it must be used and Dense Weightstone is dropped (applies to Rogue/All and Warrior/Arms/Fury + Protection).",
@@ -137,6 +137,8 @@
           "Limit: 1 per weapon — +24 Spell Power"
         ]
       },
+      "foodBest": "Soaring Pamplona",
+      "foodDisplay": "Soaring Pamplona / Any Relevant",
       "food": [
         "Soaring Pamplona (Relevant food)",
         "Baked Salmon",
@@ -195,6 +197,8 @@
           "Limit: 1 per weapon"
         ]
       },
+      "foodBest": "Flank au Poivre",
+      "foodDisplay": "Flank au Poivre / Any Relevant",
       "food": [
         "Flank au Poivre/Any food",
         "Swiftstrike Steak",
@@ -279,6 +283,8 @@
           "Limit: 1 per weapon"
         ]
       },
+      "foodBest": "Clam Linguine",
+      "foodDisplay": "Clam Linguine / Any Relevant",
       "food": [
         "Clam Linguine/any food",
         "Savory Turtle Stew",
@@ -353,6 +359,8 @@
           "Limit: 1 per weapon"
         ]
       },
+      "foodBest": "Sage's Tea",
+      "foodDisplay": "Sage's Tea / Any Relevant",
       "food": [
         "Sage's Tea/any food",
         "Wicked Smoothie",
@@ -399,6 +407,8 @@
           "Limit: 1 per weapon"
         ]
       },
+      "foodBest": "Flank au Poivre",
+      "foodDisplay": "Flank au Poivre / Any Relevant",
       "food": [
         "Flank au Poivre/Any food"
       ],
@@ -465,6 +475,8 @@
           "Limit: 1 per weapon — +24 Spell Power"
         ]
       },
+      "foodBest": "Baked Salmon",
+      "foodDisplay": "Baked Salmon / Any Relevant",
       "food": [
         "Baked Salmon/Any food"
       ],
@@ -532,6 +544,8 @@
           "Limit: 1 per weapon"
         ]
       },
+      "foodBest": "Sage's Tea",
+      "foodDisplay": "Sage's Tea / Any Relevant",
       "food": [
         "Sage's Tea/Any food"
       ],
@@ -623,6 +637,8 @@
           "Limit: 1 per weapon"
         ]
       },
+      "foodBest": "Baked Salmon",
+      "foodDisplay": "Baked Salmon / Any Relevant",
       "food": [
         "Baked Salmon/Any food"
       ],
@@ -695,6 +711,8 @@
           "Limit: 1 per weapon — Shadow Oil (ST), Brilliant Wizard Oil (AoE)"
         ]
       },
+      "foodBest": "Baked Salmon",
+      "foodDisplay": "Baked Salmon / Any Relevant",
       "food": [
         "Baked Salmon/Any food"
       ],
@@ -762,6 +780,8 @@
           "Limit: 1 per weapon"
         ]
       },
+      "foodBest": "Sage's Tea",
+      "foodDisplay": "Sage's Tea / Any Relevant",
       "food": [
         "Sage's Tea/Any food"
       ],
@@ -816,6 +836,8 @@
           "Limit: 1 per weapon"
         ]
       },
+      "foodBest": "Baked Salmon",
+      "foodDisplay": "Baked Salmon / Any Relevant",
       "food": [
         "Baked Salmon/Any food"
       ],
@@ -875,6 +897,8 @@
           "Limit: 1 per weapon"
         ]
       },
+      "foodBest": "Flank au Poivre",
+      "foodDisplay": "Flank au Poivre / Any Relevant",
       "food": [
         "Flank au Poivre/Any food",
         "Mightfish Steak",
@@ -938,6 +962,8 @@
           "Limit: 1 per weapon"
         ]
       },
+      "foodBest": "Baked Salmon",
+      "foodDisplay": "Baked Salmon / Any Relevant",
       "food": [
         "Baked Salmon/Any food"
       ],
@@ -996,6 +1022,8 @@
           "Limit: 1 per weapon"
         ]
       },
+      "foodBest": "Bat Hachee",
+      "foodDisplay": "Bat Hachee / Any Relevant",
       "food": [
         "Bat Hachee/Any food"
       ],
@@ -1063,6 +1091,8 @@
           "Limit: 1 per weapon"
         ]
       },
+      "foodBest": "Sage's Tea",
+      "foodDisplay": "Sage's Tea / Any Relevant",
       "food": [
         "Sage's Tea/Any food"
       ],
@@ -1126,6 +1156,8 @@
           "Limit: 1 per weapon — Core raid"
         ]
       },
+      "foodBest": "Baked Salmon",
+      "foodDisplay": "Baked Salmon / Any Relevant",
       "food": [
         "Baked Salmon/Any food"
       ],
@@ -1173,6 +1205,8 @@
           "Limit: 1 per weapon"
         ]
       },
+      "foodBest": "Bear Bruscitti",
+      "foodDisplay": "Bear Bruscitti / Any Relevant",
       "food": [
         "Bear Bruscitti/Any Food"
       ],
@@ -1249,6 +1283,8 @@
           "Limit: 1 per weapon"
         ]
       },
+      "foodBest": "Clam Linguine",
+      "foodDisplay": "Clam Linguine / Any Relevant",
       "food": [
         "Clam Linguine/Any food"
       ],

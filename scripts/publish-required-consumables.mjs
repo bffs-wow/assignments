@@ -46,7 +46,7 @@ for (const sp of Object.values(res.policy.specs)) {
   const wep = sp.weaponBuff
     ? (sp.weaponBuff.mode === 'pick_one' ? `one of: ${sp.weaponBuff.items.join(' / ')}` : sp.weaponBuff.items.join('; '))
     : '—';
-  const food = sp.food.join(' / ') || '—';
+  const food = sp.foodDisplay ?? '—';
   const pots = sp.potions.join('; ') || '—';
   const rr = (sp.resourceRecovery ?? []).join('; ') || '—';
   const spec = [

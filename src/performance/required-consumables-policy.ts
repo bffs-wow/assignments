@@ -40,7 +40,7 @@ export const DERIVATION_RULES_SUMMARY: readonly string[] = [
   'Split Druid Feral into Feral DPS (Role=DPS) and Feral Tank (Role=Tank); Rogue policy uses Spec=All (Subtlety non-required extras excluded).',
   'DPS on-use combat potions are excluded from Required enforcement; Healers and Hunters keep required mana potions; Tanks keep Greater Stoneshield Potion.',
   'Resource Recovery rows marked Required are included (normalized into the Resource Recovery column: Dark Rune/Demonic Rune for healers & Hunters; Thistle Tea for Feral DPS & Rogues; non-required rows stay excluded).',
-  'Multiple Required foods per spec condense into a single "Food (pick 1)" set joined by " / ".',
+  'Food (pick 1) picks the single best Required food per spec (first Required row preferring Tier=Primary, stripping qualifiers like "(Relevant food)" / "/Any food") and formats consistently as "<Best> / Any Relevant" (full food list retained in JSON metadata).',
   'Duplicate items within a spec+section are deduplicated while retaining the union of their types/notes.',
   'Mutually exclusive 1-slot picks (Hunter Ammo, Ret Paladin weapon oils, Feral Tank stones, Food) are grouped as "one of: a / b"; distinct buff-type Elixirs and Rogue dual-wield Poisons + Elemental Sharpening Stone stay additive ("; ").',
   'Rule 4B (Elemental Sharpening Stone): if Elemental Sharpening Stone works for a class/spec, it must be used and Dense Weightstone is dropped (applies to Rogue/All and Warrior/Arms/Fury + Protection).',
@@ -97,6 +97,8 @@ export interface RequiredConsumablesSpecPolicy {
   flaskTbdNote?: string;
   elixirs: PolicyElixirEntry[];
   weaponBuff: PolicyItemGroup | null;
+  foodBest: string | null;
+  foodDisplay: string | null;
   food: string[];
   potions: string[];
   ammo: PolicyItemGroup | null;
@@ -356,6 +358,7 @@ function parseRawRows(sheetValues: readonly (readonly unknown[])[]): RawAllConsu
 
 interface DedupItemBucket {
   item: string;
+  tier: string;
   types: string[];
   notes: string[];
 }
@@ -364,8 +367,10 @@ function addDedupItem(map: Map<string, DedupItemBucket>, row: RawAllConsumablesR
   const key = row.item.trim().toLowerCase();
   let bucket = map.get(key);
   if (!bucket) {
-    bucket = { item: row.item.trim(), types: [], notes: [] };
+    bucket = { item: row.item.trim(), tier: row.tier.trim(), types: [], notes: [] };
     map.set(key, bucket);
+  } else if (bucket.tier.toLowerCase() !== 'primary' && row.tier.trim().toLowerCase() === 'primary') {
+    bucket.tier = row.tier.trim();
   }
   if (row.typeEffect && !bucket.types.includes(row.typeEffect)) {
     bucket.types.push(row.typeEffect);
@@ -373,6 +378,33 @@ function addDedupItem(map: Map<string, DedupItemBucket>, row: RawAllConsumablesR
   if (row.notes && !bucket.notes.includes(row.notes)) {
     bucket.notes.push(row.notes);
   }
+}
+
+/**
+ * Strip trailing qualifiers like `(Relevant food)`, `/Any food`, `/any food`,
+ * `/Any Food`, or `/Any Relevant` from a food item label.
+ */
+export function cleanBestFoodName(rawItem: string): string {
+  return rawItem
+    .trim()
+    .replace(/\s*\/\s*any\s+(?:relevant\s+)?food\b.*$/i, '')
+    .replace(/\s*\/\s*any\s+relevant\b.*$/i, '')
+    .replace(/\s*\(\s*relevant\s+food\s*\)\s*$/i, '')
+    .trim();
+}
+
+function resolveBestFood(map: Map<string, DedupItemBucket>): {
+  foodBest: string | null;
+  foodDisplay: string | null;
+} {
+  const buckets = [...map.values()];
+  if (buckets.length === 0) return { foodBest: null, foodDisplay: null };
+  const chosen = buckets.find(b => b.tier.toLowerCase() === 'primary') ?? buckets[0];
+  const foodBest = cleanBestFoodName(chosen.item) || chosen.item.trim();
+  return {
+    foodBest,
+    foodDisplay: `${foodBest} / Any Relevant`,
+  };
 }
 
 function toPolicyGroup(
@@ -612,6 +644,7 @@ export function deriveRequiredConsumablesPolicy(
   for (const key of sortedKeys) {
     const acc = accMap.get(key)!;
     const flaskGroup = toPolicyGroup(acc.flask, 'pick_one');
+    const { foodBest, foodDisplay } = resolveBestFood(acc.food);
     specs[key] = {
       policyKey: acc.policyKey,
       class: acc.className,
@@ -621,10 +654,12 @@ export function deriveRequiredConsumablesPolicy(
       ...(acc.flaskTbdNote && !flaskGroup
         ? { flaskStatus: 'tbd' as const, flaskTbdNote: acc.flaskTbdNote }
         : {}),
-      elixirs: [...acc.elixirs.values()],
+      elixirs: [...acc.elixirs.values()].map(({ item, types, notes }) => ({ item, types, notes })),
       // Rule 4B + Rule 6 & 8: Elemental Sharpening Stone dominates Dense Weightstone;
       // Rogue poisons + ES stone are additive; Ret oils / Feral Tank stones are pick-one.
       weaponBuff: toWeaponBuffPolicyGroup(acc.weaponBuff),
+      foodBest,
+      foodDisplay,
       food: [...acc.food.values()].map(b => b.item),
       potions: [...acc.potions.values()].map(b => b.item),
       // Rule 6: Hunter ammo arrows vs shells ("one of: ...")
@@ -706,7 +741,7 @@ export function renderRequiredConsumablesSheetRows(
       : '—';
 
     const weaponCell = formatPolicyGroup(sp.weaponBuff);
-    const foodCell = sp.food.length > 0 ? sp.food.join(' / ') : '—';
+    const foodCell = sp.foodDisplay ?? '—';
     const potionsCell = sp.potions.length > 0 ? sp.potions.join('; ') : '—';
     const resourceRecoveryCell = (sp.resourceRecovery ?? []).length > 0
       ? sp.resourceRecovery.join('; ')

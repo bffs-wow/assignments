@@ -8,6 +8,7 @@ import {
   REQUIRED_CONSUMABLES_TAB,
   SOURCE_CONSUMABLES_TAB,
   buildRequiredConsumablesFormatRequests,
+  cleanBestFoodName,
   deriveRequiredConsumablesPolicy,
   publishRequiredConsumablesPolicy,
   renderRequiredConsumablesSheetRows,
@@ -32,13 +33,13 @@ const ALL_CONSUMABLES_HEADER = [
 function makeFixtureRows(): string[][] {
   return [
     ALL_CONSUMABLES_HEADER,
-    // Druid Balance (DPS): DPS potion MUST be dropped; multiple foods condensed; multiple elixirs rendered newline-separated
+    // Druid Balance (DPS): DPS potion MUST be dropped; Alternative food before Primary tests Primary preference; qualifiers stripped
     ['Druid', 'Balance', 'DPS', 'Flasks', 'Spell Power', 'Flask of Supreme Power', 'Primary', 'Limit: 1 total', 'Required'],
     ['Druid', 'Balance', 'DPS', 'Elixirs / Juju', 'Nature', 'Elixir of Nature Power', 'Primary', 'Limit: 1 per buff type', 'Required'],
     ['Druid', 'Balance', 'DPS', 'Elixirs / Juju', 'Stat and Crit', 'Mongoose/Elixir of Sages (Any 2% crit)', 'Primary', 'Limit: 1 per buff type', 'Required'],
+    ['Druid', 'Balance', 'DPS', 'Food', 'Spell Power', 'Nightfin Soup', 'Alternative', 'Limit: 1 total', 'Required'],
     ['Druid', 'Balance', 'DPS', 'Food', 'Intellect', 'Soaring Pamplona (Relevant food)', 'Primary', 'Limit: 1 total', 'Required'],
     ['Druid', 'Balance', 'DPS', 'Food', 'Spell Power', 'Baked Salmon', 'Primary', 'Limit: 1 total', 'Required'],
-    ['Druid', 'Balance', 'DPS', 'Food', 'Spell Power', 'Nightfin Soup', 'Alternative', 'Limit: 1 total', 'Required'],
     ['Druid', 'Balance', 'DPS', 'Potions', 'Damage (Spell Power)', 'Superior Spellblasting Potion or cheaper', 'Alternative', 'Shared 2m CD', 'Required'],
     // Druid Feral DPS vs Feral Tank split by Role; DPS potions & Thistle Tea dropped; Tank Stoneshield + Rumsey kept
     ['Druid', 'Feral', 'DPS', 'Elixirs / Juju', 'Agility', 'Elixir of the Mongoose', 'Primary', 'Limit: 1 per buff type', 'Required'],
@@ -122,14 +123,20 @@ test('T25: deriveRequiredConsumablesPolicy enforces DPS potion drop, Required Re
   ]);
   assert.equal(policy.policySpecCount, 10);
 
-  // Rule 2 & 4: Druid Balance drops DPS potion, condenses 3 foods
+  // Rule 2 & 4: Druid Balance drops DPS potion, picks first Primary food (over earlier Alternative), strips qualifier -> "<Best> / Any Relevant", preserves full list in JSON
   const bal = policy.specs['Druid/Balance'];
   assert.deepEqual(bal.potions, []);
+  assert.equal(bal.foodBest, 'Soaring Pamplona');
+  assert.equal(bal.foodDisplay, 'Soaring Pamplona / Any Relevant');
   assert.deepEqual(bal.food, [
+    'Nightfin Soup',
     'Soaring Pamplona (Relevant food)',
     'Baked Salmon',
-    'Nightfin Soup',
   ]);
+  assert.equal(cleanBestFoodName('Flank au Poivre/Any food'), 'Flank au Poivre');
+  assert.equal(cleanBestFoodName('Bear Bruscitti/Any Food'), 'Bear Bruscitti');
+  assert.equal(cleanBestFoodName("Sage's Tea/any food"), "Sage's Tea");
+  assert.equal(cleanBestFoodName('Soaring Pamplona (Relevant food)'), 'Soaring Pamplona');
 
   // Rule 1, 2, 3, 5, 8: Druid Feral split by Role; DPS drops potions, keeps Required Thistle Tea, dedupes Mongoose; Tank keeps Stoneshield, Rumsey, both stones
   const feralDps = policy.specs['Druid/Feral DPS'];
@@ -225,8 +232,11 @@ test('T25: deriveRequiredConsumablesPolicy enforces DPS potion drop, Required Re
 
   const balRow = layout.rows.find(r => r[0] === 'Druid' && r[1] === 'Balance');
   assert.equal(balRow?.[4], 'Elixir of Nature Power\nMongoose/Elixir of Sages (Any 2% crit)');
-  assert.equal(balRow?.[6], 'Soaring Pamplona (Relevant food) / Baked Salmon / Nightfin Soup');
+  assert.equal(balRow?.[6], 'Soaring Pamplona / Any Relevant');
   assert.equal(balRow?.[7], '—');
+
+  const feralDpsRow = layout.rows.find(r => r[0] === 'Druid' && r[1] === 'Feral DPS');
+  assert.equal(feralDpsRow?.[6], 'Flank au Poivre / Any Relevant');
 
   // JSON policy keeps elixirs as structured arrays (not joined strings)
   assert.ok(Array.isArray(bal.elixirs));
@@ -311,8 +321,11 @@ test('T25: committed src/data/forever-consumables-policy.json covers all 18 poli
   assert.deepEqual(policy.specs['Druid/Feral DPS'].resourceRecovery, ['Thistle Tea']);
   assert.deepEqual(policy.specs['Rogue/All'].resourceRecovery, ['Thistle Tea']);
 
-  // Verify zero non-Hunter DPS potions across all 18 specs
+  // Verify zero non-Hunter DPS potions and consistent "<Best> / Any Relevant" food formatting across all 18 specs
   for (const sp of Object.values(policy.specs)) {
+    assert.ok(sp.foodBest && sp.foodBest.length > 0, `${sp.policyKey} must have foodBest`);
+    assert.equal(sp.foodDisplay, `${sp.foodBest} / Any Relevant`, `${sp.policyKey} foodDisplay must be "<Best> / Any Relevant"`);
+    assert.equal(/\(Relevant food\)|\/Any food/i.test(sp.foodBest), false, `${sp.policyKey} foodBest must strip qualifiers`);
     if (sp.policyKey === 'Hunter/All') continue;
     if (sp.role === 'DPS') {
       assert.deepEqual(sp.potions, [], `${sp.policyKey} (DPS) must have 0 required potions`);
