@@ -48,12 +48,12 @@ for (const sp of Object.values(res.policy.specs)) {
     : '—';
   const food = sp.food.join(' / ') || '—';
   const pots = sp.potions.join('; ') || '—';
+  const rr = (sp.resourceRecovery ?? []).join('; ') || '—';
   const spec = [
     sp.ammo ? `Ammo: one of: ${sp.ammo.items.join(' / ')}` : '',
-    ...(sp.resourceRecovery ?? []),
     ...sp.special,
   ].filter(Boolean).join('; ') || '—';
-  console.log(`${sp.policyKey} (${sp.role}) | Flask: ${flask} | Elixirs: ${elixirs} | Wep: ${wep} | Food: ${food} | Pots: ${pots} | Special: ${spec}`);
+  console.log(`${sp.policyKey} (${sp.role}) | Flask: ${flask} | Elixirs: ${elixirs} | Wep: ${wep} | Food: ${food} | Pots: ${pots} | Resource Recovery: ${rr} | Special: ${spec}`);
 }
 console.log(`\nTBD items (${res.policy.tbdItems.length}):`);
 for (const t of res.policy.tbdItems) {

@@ -1,16 +1,16 @@
 {
   "schemaVersion": "1.0.0",
   "policyVersion": "2026-12-22",
-  "generatedAt": "2026-12-22T18:14:45.223Z",
+  "generatedAt": "2026-12-22T18:18:28.188Z",
   "sourceTab": "All Consumables",
   "workbookTitle": "Best Friends Forever Raider Review",
   "sourceRowCount": 691,
-  "sourceRequiredRowCount": 148,
+  "sourceRequiredRowCount": 150,
   "policySpecCount": 18,
   "derivationRules": [
     "Split Druid Feral into Feral DPS (Role=DPS) and Feral Tank (Role=Tank); Rogue policy uses Spec=All (Subtlety non-required extras excluded).",
     "DPS on-use combat potions are excluded from Required enforcement; Healers and Hunters keep required mana potions; Tanks keep Greater Stoneshield Potion.",
-    "Resource Recovery items (Dark/Demonic Runes, Thistle Tea, Healthstones) are excluded for all specs EXCEPT Hunter (Dark Rune and Demonic Rune required for Hunter mana sustain).",
+    "Resource Recovery rows marked Required are included (normalized into the Resource Recovery column: Dark Rune/Demonic Rune for healers & Hunters; Thistle Tea for Feral DPS & Rogues; non-required rows stay excluded).",
     "Multiple Required foods per spec condense into a single \"Food (pick 1)\" set joined by \" / \".",
     "Duplicate items within a spec+section are deduplicated while retaining the union of their types/notes.",
     "Mutually exclusive 1-slot picks (Hunter Ammo, Ret Paladin weapon oils, Feral Tank stones, Food) are grouped as \"one of: a / b\"; distinct buff-type Elixirs and Rogue dual-wield Poisons + Elemental Sharpening Stone stay additive (\"; \").",
@@ -204,7 +204,9 @@
       ],
       "potions": [],
       "ammo": null,
-      "resourceRecovery": [],
+      "resourceRecovery": [
+        "Thistle Tea"
+      ],
       "special": [],
       "tbdItems": []
     },
@@ -362,7 +364,9 @@
         "Superior/Greater Mana Potion"
       ],
       "ammo": null,
-      "resourceRecovery": [],
+      "resourceRecovery": [
+        "Dark Rune/Demonic Rune"
+      ],
       "special": [],
       "tbdItems": []
     },
@@ -416,8 +420,7 @@
         ]
       },
       "resourceRecovery": [
-        "Dark Rune",
-        "Demonic Rune"
+        "Dark Rune/Demonic Rune"
       ],
       "special": [],
       "tbdItems": []
@@ -537,7 +540,9 @@
         "Superior/Greater Mana Potion"
       ],
       "ammo": null,
-      "resourceRecovery": [],
+      "resourceRecovery": [
+        "Dark Rune/Demonic Rune"
+      ],
       "special": [],
       "tbdItems": []
     },
@@ -765,7 +770,9 @@
         "Superior/Greater Mana Potion"
       ],
       "ammo": null,
-      "resourceRecovery": [],
+      "resourceRecovery": [
+        "Dark Rune/Demonic Rune"
+      ],
       "special": [],
       "tbdItems": []
     },
@@ -876,7 +883,9 @@
       ],
       "potions": [],
       "ammo": null,
-      "resourceRecovery": [],
+      "resourceRecovery": [
+        "Thistle Tea"
+      ],
       "special": [],
       "tbdItems": []
     },
@@ -1062,7 +1071,9 @@
         "Superior/Greater Mana Potion"
       ],
       "ammo": null,
-      "resourceRecovery": [],
+      "resourceRecovery": [
+        "Dark Rune/Demonic Rune"
+      ],
       "special": [],
       "tbdItems": []
     },

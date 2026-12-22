@@ -73,11 +73,14 @@ function makeFixtureRows(): string[][] {
     // Paladin Retribution: mutually exclusive weapon oils
     ['Paladin', 'Retribution', 'DPS', 'Weapon Buffs', 'Weapon Buffs', 'Brilliant Wizard Oil', 'Primary', 'AoE', 'Required'],
     ['Paladin', 'Retribution', 'DPS', 'Weapon Buffs', 'Weapon Buffs', 'Shadow Oil', 'Primary', 'ST', 'Required'],
-    // Priest Holy/Discipline (Healer): keep mana potions, drop Dark Rune even when filed under Potions!
+    // Priest Holy/Discipline (Healer): keep mana potions, collapse Potions-misfiled + Resource Recovery runes into single Dark Rune/Demonic Rune; ignore non-required Healthstone
     ['Priest', 'Holy/Discipline', 'Healer', 'Flasks', 'Flasks', 'Flask of Distilled Wisdom', 'Primary', 'Limit: 1 total', 'Required'],
     ['Priest', 'Holy/Discipline', 'Healer', 'Potions', 'Potions', 'Major Mana Potion', 'Primary', 'Shared 2m CD', 'Required'],
     ['Priest', 'Holy/Discipline', 'Healer', 'Potions', 'Potions', 'Superior/Greater Mana Potion', 'Primary', 'Shared 2m CD', 'Required'],
     ['Priest', 'Holy/Discipline', 'Healer', 'Potions', 'Potions', 'Dark Rune/Demonic Rune', 'Primary', 'Shared 2m CD', 'Required'],
+    ['Priest', 'Holy/Discipline', 'Healer', 'Resource Recovery', 'Runes', 'Dark Rune', 'Primary', 'Shared 2m CD', 'Required'],
+    ['Priest', 'Holy/Discipline', 'Healer', 'Resource Recovery', 'Runes', 'Demonic Rune', 'Primary', 'Shared 2m CD', 'Required'],
+    ['Priest', 'Holy/Discipline', 'Healer', 'Resource Recovery', 'Health', 'Major Healthstone', 'Primary', 'Shared 2m CD', 'Nice to Have'],
     // Rogue: Spec=All kept, Spec=Subtlety ignored, Thistle Tea dropped; Rule 4B drops Dense Weightstone and keeps Poisons + ES stone additive
     ['Rogue', 'All', 'DPS', 'Elixirs / Juju', 'Agility', 'Elixir of the Mongoose', 'Primary', 'Limit: 1 per buff type', 'Required'],
     ['Rogue', 'All', 'DPS', 'Weapon Buffs', 'Poisons (MH Instant / OH Deadly)', 'Deadly Poison IV', 'Primary', 'Limit: 1 per weapon', 'Required'],
@@ -97,7 +100,7 @@ function makeFixtureRows(): string[][] {
   ];
 }
 
-test('T25: deriveRequiredConsumablesPolicy enforces DPS potion drop, Resource Recovery exclusion, food condense, dedupe, Feral split, Rogue All, pick-one grouping, and TBD exclusion', () => {
+test('T25: deriveRequiredConsumablesPolicy enforces DPS potion drop, Required Resource Recovery inclusion, food condense, dedupe, Feral split, Rogue All, pick-one grouping, and Rule 4B', () => {
   const policy = deriveRequiredConsumablesPolicy(makeFixtureRows(), {
     policyVersion: '2026-12-22',
     generatedAt: '2026-12-22T17:00:00.000Z',
@@ -128,13 +131,14 @@ test('T25: deriveRequiredConsumablesPolicy enforces DPS potion drop, Resource Re
     'Nightfin Soup',
   ]);
 
-  // Rule 1, 2, 3, 5, 8: Druid Feral split by Role; DPS drops potions & Thistle Tea, dedupes Mongoose; Tank keeps Stoneshield, Rumsey, both stones
+  // Rule 1, 2, 3, 5, 8: Druid Feral split by Role; DPS drops potions, keeps Required Thistle Tea, dedupes Mongoose; Tank keeps Stoneshield, Rumsey, both stones
   const feralDps = policy.specs['Druid/Feral DPS'];
   assert.equal(feralDps.role, 'DPS');
   assert.deepEqual(feralDps.elixirs.map(e => e.item), ['Elixir of the Mongoose']);
   assert.deepEqual(feralDps.weaponBuff?.items, ['Dense Weightstone']);
   assert.equal(feralDps.weaponBuff?.mode, 'all');
   assert.deepEqual(feralDps.potions, []);
+  assert.deepEqual(feralDps.resourceRecovery, ['Thistle Tea']);
 
   const feralTank = policy.specs['Druid/Feral Tank'];
   assert.equal(feralTank.role, 'Tank');
@@ -155,21 +159,22 @@ test('T25: deriveRequiredConsumablesPolicy enforces DPS potion drop, Resource Re
   assert.equal(retPal.weaponBuff?.mode, 'pick_one');
   assert.deepEqual(retPal.weaponBuff?.items, ['Brilliant Wizard Oil', 'Shadow Oil']);
 
-  // Rule 2 & 3: Priest Healer keeps both mana potions, drops Dark Rune even though misfiled under Potions
+  // Rule 2 & 3: Priest Healer keeps both mana potions, collapses misfiled + Resource Recovery runes into single Dark Rune/Demonic Rune, excludes non-required Healthstone
   const priest = policy.specs['Priest/Holy/Discipline'];
   assert.deepEqual(priest.potions, ['Major Mana Potion', 'Superior/Greater Mana Potion']);
+  assert.deepEqual(priest.resourceRecovery, ['Dark Rune/Demonic Rune']);
 
-  // Hunter decision: no flask, mana potions required (combat potion dropped), Dark/Demonic Runes required, Ammo pick-one
+  // Hunter decision: no flask, mana potions required (combat potion dropped), Dark/Demonic Runes collapsed to Dark Rune/Demonic Rune, Ammo pick-one
   const hunter = policy.specs['Hunter/All'];
   assert.equal(hunter.flask, null);
   assert.equal(hunter.flaskStatus, undefined);
   assert.deepEqual(hunter.potions, ['Major Mana Potion', 'Superior/Greater Mana Potion']);
-  assert.deepEqual(hunter.resourceRecovery, ['Dark Rune', 'Demonic Rune']);
+  assert.deepEqual(hunter.resourceRecovery, ['Dark Rune/Demonic Rune']);
   assert.equal(hunter.ammo?.mode, 'pick_one');
   assert.deepEqual(hunter.ammo?.items, ['Thorium Headed Arrow', 'Thorium Shells']);
   assert.equal(policy.tbdItems.length, 0);
 
-  // Rule 4B: Rogue/All poisons + Elemental Sharpening Stone additive (Dense Weightstone dropped)
+  // Rule 4B: Rogue/All poisons + Elemental Sharpening Stone additive (Dense Weightstone dropped), keeps Required Thistle Tea
   const rogue = policy.specs['Rogue/All'];
   assert.equal(rogue.weaponBuff?.mode, 'all');
   assert.deepEqual(rogue.weaponBuff?.items, [
@@ -177,7 +182,7 @@ test('T25: deriveRequiredConsumablesPolicy enforces DPS potion drop, Resource Re
     'Instant Poison VI',
     'Elemental Sharpening Stone',
   ]);
-  assert.deepEqual(rogue.resourceRecovery, []);
+  assert.deepEqual(rogue.resourceRecovery, ['Thistle Tea']);
 
   // Rule 4B: Warrior Arms/Fury and Protection both use Elemental Sharpening Stone alone (Dense Weightstone dropped)
   const warrDps = policy.specs['Warrior/Arms/Fury'];
@@ -188,13 +193,19 @@ test('T25: deriveRequiredConsumablesPolicy enforces DPS potion drop, Resource Re
   assert.equal(warrProt.weaponBuff?.mode, 'all');
   assert.deepEqual(warrProt.weaponBuff?.items, ['Elemental Sharpening Stone']);
 
-  // Rendered sheet rows verification
+  // Rendered sheet rows verification (10 columns: Resource Recovery at col 8, Special at col 9)
   const layout = renderRequiredConsumablesSheetRows(policy);
   assert.deepEqual(layout.rows[0], [...REQUIRED_CONSUMABLES_HEADER]);
+  assert.equal(layout.rows[0].length, 10);
   assert.equal(layout.dataRowCount, 10);
 
   const rogueRow = layout.rows.find(r => r[0] === 'Rogue' && r[1] === 'All');
   assert.equal(rogueRow?.[5], 'Deadly Poison IV; Instant Poison VI; Elemental Sharpening Stone');
+  assert.equal(rogueRow?.[8], 'Thistle Tea');
+
+  const priestRow = layout.rows.find(r => r[0] === 'Priest' && r[1] === 'Holy/Discipline');
+  assert.equal(priestRow?.[7], 'Major Mana Potion; Superior/Greater Mana Potion');
+  assert.equal(priestRow?.[8], 'Dark Rune/Demonic Rune');
 
   const warrDpsRow = layout.rows.find(r => r[0] === 'Warrior' && r[1] === 'Arms/Fury');
   assert.equal(warrDpsRow?.[5], 'Elemental Sharpening Stone');
@@ -206,10 +217,8 @@ test('T25: deriveRequiredConsumablesPolicy enforces DPS potion drop, Resource Re
   assert.ok(hunterRow);
   assert.equal(hunterRow[3], '—');
   assert.equal(hunterRow[7], 'Major Mana Potion; Superior/Greater Mana Potion');
-  assert.equal(
-    hunterRow[8],
-    'Ammo — one of: Thorium Headed Arrow / Thorium Shells; Dark Rune; Demonic Rune',
-  );
+  assert.equal(hunterRow[8], 'Dark Rune/Demonic Rune');
+  assert.equal(hunterRow[9], 'Ammo — one of: Thorium Headed Arrow / Thorium Shells');
 
   const retRow = layout.rows.find(r => r[0] === 'Paladin' && r[1] === 'Retribution');
   assert.equal(retRow?.[5], 'one of: Brilliant Wizard Oil / Shadow Oil');
@@ -278,25 +287,37 @@ test('T25: committed src/data/forever-consumables-policy.json covers all 18 poli
   assert.equal(resolvePolicyForSpec(policy, { className: 'Druid', specName: 'Feral', role: 'DPS' })?.policyKey, 'Druid/Feral DPS');
   assert.equal(resolvePolicyForSpec(policy, { className: 'Druid', specName: 'Feral', role: 'Tank' })?.policyKey, 'Druid/Feral Tank');
 
-  // Verify zero TBD items remain and Hunter resolved per Sean's 2026-12-22 decision
+  // Verify zero TBD items remain and Hunter + all 4 healers + Feral DPS / Rogue Resource Recovery populated
   assert.deepEqual(policy.tbdItems, []);
   const hunter = policy.specs['Hunter/All'];
   assert.equal(hunter.flask, null);
   assert.equal(hunter.flaskStatus, undefined);
   assert.deepEqual(hunter.potions, ['Major Mana Potion', 'Superior/Greater Mana Potion']);
-  assert.deepEqual(hunter.resourceRecovery, ['Dark Rune', 'Demonic Rune']);
+  assert.deepEqual(hunter.resourceRecovery, ['Dark Rune/Demonic Rune']);
   assert.equal(hunter.ammo?.mode, 'pick_one');
   assert.deepEqual(hunter.ammo?.items, ['Thorium Headed Arrow', 'Thorium Shells']);
 
-  // Verify zero non-Hunter DPS potions and zero non-Hunter Resource Recovery leaks across all 18 specs
+  for (const healerKey of ['Druid/Restoration', 'Paladin/Holy', 'Priest/Holy/Discipline', 'Shaman/Restoration']) {
+    assert.deepEqual(
+      policy.specs[healerKey].resourceRecovery,
+      ['Dark Rune/Demonic Rune'],
+      `${healerKey} must include Dark Rune/Demonic Rune in resourceRecovery`,
+    );
+    assert.deepEqual(
+      policy.specs[healerKey].potions,
+      ['Major Mana Potion', 'Superior/Greater Mana Potion'],
+      `${healerKey} potions must contain mana potions only (no runes leaked)`,
+    );
+  }
+  assert.deepEqual(policy.specs['Druid/Feral DPS'].resourceRecovery, ['Thistle Tea']);
+  assert.deepEqual(policy.specs['Rogue/All'].resourceRecovery, ['Thistle Tea']);
+
+  // Verify zero non-Hunter DPS potions across all 18 specs
   for (const sp of Object.values(policy.specs)) {
     if (sp.policyKey === 'Hunter/All') continue;
     if (sp.role === 'DPS') {
       assert.deepEqual(sp.potions, [], `${sp.policyKey} (DPS) must have 0 required potions`);
     }
-    assert.deepEqual(sp.resourceRecovery, [], `${sp.policyKey} must have 0 Resource Recovery items`);
-    const allText = JSON.stringify(sp);
-    assert.equal(/\b(dark rune|demonic rune|thistle tea|healthstone)\b/i.test(allText), false, `Resource Recovery leaked into ${sp.policyKey}`);
   }
 
   // Verify Prot Paladin Elixir of the Phalanx deduplicated
@@ -369,7 +390,7 @@ test('T25: publishRequiredConsumablesPolicy creates tab, applies idempotent dark
           title: REQUIRED_CONSUMABLES_TAB,
           index: tabs.length,
           rowCount: 100,
-          columnCount: 9,
+          columnCount: 10,
         };
         tabs.push(created);
         return {

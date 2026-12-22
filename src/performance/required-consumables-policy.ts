@@ -32,13 +32,14 @@ export const REQUIRED_CONSUMABLES_HEADER: readonly string[] = [
   'Weapon Buff',
   'Food (pick 1)',
   'Potions',
+  'Resource Recovery',
   'Special',
 ];
 
 export const DERIVATION_RULES_SUMMARY: readonly string[] = [
   'Split Druid Feral into Feral DPS (Role=DPS) and Feral Tank (Role=Tank); Rogue policy uses Spec=All (Subtlety non-required extras excluded).',
   'DPS on-use combat potions are excluded from Required enforcement; Healers and Hunters keep required mana potions; Tanks keep Greater Stoneshield Potion.',
-  'Resource Recovery items (Dark/Demonic Runes, Thistle Tea, Healthstones) are excluded for all specs EXCEPT Hunter (Dark Rune and Demonic Rune required for Hunter mana sustain).',
+  'Resource Recovery rows marked Required are included (normalized into the Resource Recovery column: Dark Rune/Demonic Rune for healers & Hunters; Thistle Tea for Feral DPS & Rogues; non-required rows stay excluded).',
   'Multiple Required foods per spec condense into a single "Food (pick 1)" set joined by " / ".',
   'Duplicate items within a spec+section are deduplicated while retaining the union of their types/notes.',
   'Mutually exclusive 1-slot picks (Hunter Ammo, Ret Paladin weapon oils, Feral Tank stones, Food) are grouped as "one of: a / b"; distinct buff-type Elixirs and Rogue dual-wield Poisons + Elemental Sharpening Stone stay additive ("; ").',
@@ -417,6 +418,35 @@ function toWeaponBuffPolicyGroup(map: Map<string, DedupItemBucket>): PolicyItemG
   return toPolicyGroup(filtered, multiMode);
 }
 
+/**
+ * Normalize required Resource Recovery items per spec:
+ *   - Collapses any combination of `Dark Rune/Demonic Rune`, `Dark Rune`, and
+ *     `Demonic Rune` (when both runes or the combined entry are present) into
+ *     a single canonical `"Dark Rune/Demonic Rune"` either/or entry.
+ *   - Preserves all other distinct required items (e.g. `Thistle Tea`).
+ */
+function toResourceRecoveryList(map: Map<string, DedupItemBucket>): string[] {
+  const keys = [...map.keys()];
+  const hasCombinedRune = keys.some(k => k === 'dark rune/demonic rune');
+  const hasDarkRune = keys.some(k => k === 'dark rune');
+  const hasDemonicRune = keys.some(k => k === 'demonic rune');
+  const collapseRunes = hasCombinedRune || (hasDarkRune && hasDemonicRune);
+
+  const out: string[] = [];
+  let emittedRune = false;
+  for (const [key, bucket] of map.entries()) {
+    if (collapseRunes && (key === 'dark rune/demonic rune' || key === 'dark rune' || key === 'demonic rune')) {
+      if (!emittedRune) {
+        out.push('Dark Rune/Demonic Rune');
+        emittedRune = true;
+      }
+      continue;
+    }
+    out.push(bucket.item);
+  }
+  return out;
+}
+
 export interface DerivePolicyMeta {
   policyVersion?: string;
   generatedAt?: string;
@@ -498,9 +528,10 @@ export function deriveRequiredConsumablesPolicy(
 
     if (!isRequired && !isExplicitTbd) continue;
 
-    // Rule 3: Resource Recovery (runes, teas, healthstones) excluded for all specs EXCEPT Hunter
+    // Rule 3: Resource Recovery (runes, teas, healthstones) — include Required rows
+    // (also catches runes misfiled under Potions, e.g. Priest Holy/Discipline)
     if (isResourceRecoveryRow(row)) {
-      if (isHunter && isRequired && !isTbdRow(row)) {
+      if (isRequired && !isTbdRow(row)) {
         const acc = getOrCreateAcc(row);
         addDedupItem(acc.resourceRecovery, row);
       }
@@ -598,7 +629,7 @@ export function deriveRequiredConsumablesPolicy(
       potions: [...acc.potions.values()].map(b => b.item),
       // Rule 6: Hunter ammo arrows vs shells ("one of: ...")
       ammo: toPolicyGroup(acc.ammo, 'pick_one'),
-      resourceRecovery: [...acc.resourceRecovery.values()].map(b => b.item),
+      resourceRecovery: toResourceRecoveryList(acc.resourceRecovery),
       special: [...acc.special.values()].map(b => b.item),
       tbdItems: acc.tbdItems,
     };
@@ -678,13 +709,13 @@ export function renderRequiredConsumablesSheetRows(
     const weaponCell = formatPolicyGroup(sp.weaponBuff);
     const foodCell = sp.food.length > 0 ? sp.food.join(' / ') : '—';
     const potionsCell = sp.potions.length > 0 ? sp.potions.join('; ') : '—';
+    const resourceRecoveryCell = (sp.resourceRecovery ?? []).length > 0
+      ? sp.resourceRecovery.join('; ')
+      : '—';
 
     const specialParts: string[] = [];
     if (sp.ammo && sp.ammo.items.length > 0) {
       specialParts.push(`Ammo — ${formatPolicyGroup(sp.ammo)}`);
-    }
-    for (const r of sp.resourceRecovery ?? []) {
-      specialParts.push(r);
     }
     for (const s of sp.special) {
       specialParts.push(s);
@@ -700,6 +731,7 @@ export function renderRequiredConsumablesSheetRows(
       weaponCell,
       foodCell,
       potionsCell,
+      resourceRecoveryCell,
       specialCell,
     ];
     rows.push(rendered);
@@ -715,11 +747,12 @@ export function renderRequiredConsumablesSheetRows(
   }
 
   // Blank spacer + Footnote block below the filterable table
-  rows.push(['', '', '', '', '', '', '', '', '']);
+  rows.push(['', '', '', '', '', '', '', '', '', '']);
   const footnoteStartRow = rows.length;
   rows.push([
     policy.tbdItems.length > 0 ? 'Policy Notes & TBD Items' : 'Policy Notes',
     `Derived from "${policy.sourceTab}" (policy v${policy.policyVersion})`,
+    '',
     '',
     '',
     '',
@@ -741,6 +774,7 @@ export function renderRequiredConsumablesSheetRows(
         '',
         '',
         '',
+        '',
       ]);
     }
   }
@@ -755,12 +789,14 @@ export function renderRequiredConsumablesSheetRows(
     '',
     '',
     '',
+    '',
   ]);
   rows.push([
     'Policy Scope',
     'Resource Recovery',
-    'Excluded (except Hunter)',
-    'Dark/Demonic Runes, Thistle Tea, and Healthstones are excluded for all specs except Hunter (Dark Rune; Demonic Rune required for Hunter mana sustain).',
+    'Included when Required',
+    'Includes all Required Resource Recovery items from All Consumables (Dark Rune/Demonic Rune for healers & Hunters; Thistle Tea for Feral DPS & Rogues).',
+    '',
     '',
     '',
     '',
@@ -1000,8 +1036,8 @@ export function buildRequiredConsumablesFormatRequests(
   });
 
   // 7. Readable column widths + auto-resize data row heights to fit multiline Elixirs cells:
-  //    Class | Spec | Role | Flask | Elixirs | Weapon Buff | Food (pick 1) | Potions | Special
-  const widthsPx = [95, 145, 75, 200, 340, 260, 290, 230, 260];
+  //    Class | Spec | Role | Flask | Elixirs | Weapon Buff | Food (pick 1) | Potions | Resource Recovery | Special
+  const widthsPx = [95, 145, 75, 200, 340, 260, 290, 230, 190, 250];
   for (let idx = 0; idx < widthsPx.length; idx++) {
     reqs.push({
       updateDimensionProperties: {
