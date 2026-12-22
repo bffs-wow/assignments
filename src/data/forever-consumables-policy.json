@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "policyVersion": "2026-12-22",
-  "generatedAt": "2026-12-22T17:44:36.050Z",
+  "generatedAt": "2026-12-22T17:58:42.682Z",
   "sourceTab": "All Consumables",
   "workbookTitle": "Best Friends Forever Raider Review",
   "sourceRowCount": 690,
@@ -13,7 +13,8 @@
     "Resource Recovery items (Dark/Demonic Runes, Thistle Tea, Healthstones) are excluded entirely, even if listed under Potions.",
     "Multiple Required foods per spec condense into a single \"Food (pick 1)\" set joined by \" / \".",
     "Duplicate items within a spec+section are deduplicated while retaining the union of their types/notes.",
-    "Mutually exclusive 1-slot picks (Hunter Ammo, multi-option Weapon Buffs, Food) are grouped as \"one of: a / b\"; distinct buff-type Elixirs stay additive (\"; \").",
+    "Mutually exclusive 1-slot picks (Hunter Ammo, Ret Paladin weapon oils, Feral Tank stones, Food) are grouped as \"one of: a / b\"; distinct buff-type Elixirs and Rogue dual-wield Poisons + Elemental Sharpening Stone stay additive (\"; \").",
+    "Rule 4B (Elemental Sharpening Stone): if Elemental Sharpening Stone works for a class/spec, it must be used and Dense Weightstone is dropped (applies to Rogue/All and Warrior/Arms/Fury + Protection).",
     "TBD items (Guild Expectation = TBD or \"?\" in item text, e.g. Hunter Flask and Hunter Major Mana Potion) are excluded from required enforcement and listed in the TBD footnote."
   ],
   "aliasMap": {
@@ -868,12 +869,11 @@
         }
       ],
       "weaponBuff": {
-        "mode": "pick_one",
+        "mode": "all",
         "items": [
           "Deadly Poison IV",
           "Instant Poison VI",
-          "Elemental Sharpening Stone",
-          "Dense Weightstone"
+          "Elemental Sharpening Stone"
         ],
         "types": [
           "Poisons (MH Instant / OH Deadly)",
@@ -1161,10 +1161,9 @@
         }
       ],
       "weaponBuff": {
-        "mode": "pick_one",
+        "mode": "all",
         "items": [
-          "Elemental Sharpening Stone",
-          "Dense Weightstone"
+          "Elemental Sharpening Stone"
         ],
         "types": [
           "Damage/Threat"

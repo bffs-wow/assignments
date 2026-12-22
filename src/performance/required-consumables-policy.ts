@@ -41,7 +41,8 @@ export const DERIVATION_RULES_SUMMARY: readonly string[] = [
   'Resource Recovery items (Dark/Demonic Runes, Thistle Tea, Healthstones) are excluded entirely, even if listed under Potions.',
   'Multiple Required foods per spec condense into a single "Food (pick 1)" set joined by " / ".',
   'Duplicate items within a spec+section are deduplicated while retaining the union of their types/notes.',
-  'Mutually exclusive 1-slot picks (Hunter Ammo, multi-option Weapon Buffs, Food) are grouped as "one of: a / b"; distinct buff-type Elixirs stay additive ("; ").',
+  'Mutually exclusive 1-slot picks (Hunter Ammo, Ret Paladin weapon oils, Feral Tank stones, Food) are grouped as "one of: a / b"; distinct buff-type Elixirs and Rogue dual-wield Poisons + Elemental Sharpening Stone stay additive ("; ").',
+  'Rule 4B (Elemental Sharpening Stone): if Elemental Sharpening Stone works for a class/spec, it must be used and Dense Weightstone is dropped (applies to Rogue/All and Warrior/Arms/Fury + Protection).',
   'TBD items (Guild Expectation = TBD or "?" in item text, e.g. Hunter Flask and Hunter Major Mana Potion) are excluded from required enforcement and listed in the TBD footnote.',
 ];
 
@@ -389,6 +390,32 @@ function toPolicyGroup(
   };
 }
 
+/**
+ * Build Weapon Buff policy group applying Sean's Rule 4B:
+ *   - If `Elemental Sharpening Stone` is present for the class/spec, it must be
+ *     used and `Dense Weightstone` / `Dense Sharpening Stone` are dropped.
+ *   - Poisons + sharpening stone (e.g., Rogue dual-wield MH/OH) are additive (`mode: 'all'`).
+ *   - Mutually exclusive 1-weapon options (Ret Paladin oils, Feral Tank Mace/Staff
+ *     vs Polearm stones) use `mode: 'pick_one'`.
+ */
+function toWeaponBuffPolicyGroup(map: Map<string, DedupItemBucket>): PolicyItemGroup | null {
+  const filtered = new Map<string, DedupItemBucket>(map);
+  const hasElementalStone = [...filtered.keys()].some(k => k === 'elemental sharpening stone');
+  if (hasElementalStone) {
+    filtered.delete('dense weightstone');
+    filtered.delete('dense sharpening stone');
+  }
+
+  const buckets = [...filtered.values()];
+  if (buckets.length === 0) return null;
+
+  const hasPoison = buckets.some(
+    b => /poison/i.test(b.item) || b.types.some(t => /poison/i.test(t)),
+  );
+  const multiMode: 'all' | 'pick_one' = hasPoison ? 'all' : 'pick_one';
+  return toPolicyGroup(filtered, multiMode);
+}
+
 export interface DerivePolicyMeta {
   policyVersion?: string;
   generatedAt?: string;
@@ -553,8 +580,9 @@ export function deriveRequiredConsumablesPolicy(
         ? { flaskStatus: 'tbd' as const, flaskTbdNote: acc.flaskTbdNote }
         : {}),
       elixirs: [...acc.elixirs.values()],
-      // Rule 6 & 8: Weapon buffs > 1 are mutually exclusive per weapon ("one of: a / b")
-      weaponBuff: toPolicyGroup(acc.weaponBuff, 'pick_one'),
+      // Rule 4B + Rule 6 & 8: Elemental Sharpening Stone dominates Dense Weightstone;
+      // Rogue poisons + ES stone are additive; Ret oils / Feral Tank stones are pick-one.
+      weaponBuff: toWeaponBuffPolicyGroup(acc.weaponBuff),
       food: [...acc.food.values()].map(b => b.item),
       potions: [...acc.potions.values()].map(b => b.item),
       // Rule 6: Hunter ammo arrows vs shells ("one of: ...")

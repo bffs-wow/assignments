@@ -73,11 +73,22 @@ function makeFixtureRows(): string[][] {
     ['Priest', 'Holy/Discipline', 'Healer', 'Potions', 'Potions', 'Major Mana Potion', 'Primary', 'Shared 2m CD', 'Required'],
     ['Priest', 'Holy/Discipline', 'Healer', 'Potions', 'Potions', 'Superior/Greater Mana Potion', 'Primary', 'Shared 2m CD', 'Required'],
     ['Priest', 'Holy/Discipline', 'Healer', 'Potions', 'Potions', 'Dark Rune/Demonic Rune', 'Primary', 'Shared 2m CD', 'Required'],
-    // Rogue: Spec=All kept, Spec=Subtlety ignored, Thistle Tea dropped
+    // Rogue: Spec=All kept, Spec=Subtlety ignored, Thistle Tea dropped; Rule 4B drops Dense Weightstone and keeps Poisons + ES stone additive
     ['Rogue', 'All', 'DPS', 'Elixirs / Juju', 'Agility', 'Elixir of the Mongoose', 'Primary', 'Limit: 1 per buff type', 'Required'],
+    ['Rogue', 'All', 'DPS', 'Weapon Buffs', 'Poisons (MH Instant / OH Deadly)', 'Deadly Poison IV', 'Primary', 'Limit: 1 per weapon', 'Required'],
+    ['Rogue', 'All', 'DPS', 'Weapon Buffs', 'Poisons (MH Instant / OH Deadly)', 'Instant Poison VI', 'Primary', 'Limit: 1 per weapon', 'Required'],
+    ['Rogue', 'All', 'DPS', 'Weapon Buffs', 'Weapon Buffs', 'Elemental Sharpening Stone', 'Primary', 'Limit: 1 per weapon', 'Required'],
+    ['Rogue', 'All', 'DPS', 'Weapon Buffs', 'Weapon Buffs', 'Dense Weightstone', 'Primary', 'Limit: 1 per weapon', 'Required'],
     ['Rogue', 'All', 'DPS', 'Resource Recovery', 'Energy', 'Thistle Tea', 'Primary', 'Shared 2m CD', 'Required'],
     ['Rogue', 'Subtlety', 'DPS', 'Food', 'Food', 'Extra Non-Required Food', 'Primary', 'Limit: 1 total', 'Nice to Have'],
     ['Rogue', 'Subtlety', 'DPS', 'Elixirs / Juju', 'Agility', 'Subtlety Ignored Elixir', 'Primary', 'Limit: 1 per buff type', 'Required'],
+    // Warrior Arms/Fury: Rule 4B drops Dense Weightstone -> Elemental Sharpening Stone alone
+    ['Warrior', 'Arms/Fury', 'DPS', 'Elixirs / Juju', 'Agility', 'Elixir of the Mongoose/Any 2%', 'Primary', 'Limit: 1 per buff type', 'Required'],
+    ['Warrior', 'Arms/Fury', 'DPS', 'Weapon Buffs', 'Damage/Threat', 'Elemental Sharpening Stone', 'Primary', 'Limit: 1 per weapon', 'Required'],
+    ['Warrior', 'Arms/Fury', 'DPS', 'Weapon Buffs', 'Damage/Threat', 'Dense Weightstone', 'Primary', 'Limit: 1 per weapon', 'Required'],
+    // Warrior Protection: Elemental Sharpening Stone alone
+    ['Warrior', 'Protection', 'Tank', 'Weapon Buffs', 'Damage/Threat', 'Elemental Sharpening Stone', 'Primary', 'Limit: 1 per weapon', 'Required'],
+    ['Warrior', 'Protection', 'Tank', 'Potions', 'Armor', 'Greater Stoneshield Potion', 'Primary', 'Shared 2m CD', 'Required'],
   ];
 }
 
@@ -88,7 +99,7 @@ test('T25: deriveRequiredConsumablesPolicy enforces DPS potion drop, Resource Re
     workbookTitle: 'Test Workbook',
   });
 
-  // 8 specs in fixture (Rogue Subtlety ignored; Druid Feral split into 2)
+  // 10 specs in fixture (Rogue Subtlety ignored; Druid Feral split into 2)
   assert.deepEqual(Object.keys(policy.specs), [
     'Druid/Balance',
     'Druid/Feral DPS',
@@ -98,8 +109,10 @@ test('T25: deriveRequiredConsumablesPolicy enforces DPS potion drop, Resource Re
     'Paladin/Retribution',
     'Priest/Holy/Discipline',
     'Rogue/All',
+    'Warrior/Arms/Fury',
+    'Warrior/Protection',
   ]);
-  assert.equal(policy.policySpecCount, 8);
+  assert.equal(policy.policySpecCount, 10);
 
   // Rule 2 & 4: Druid Balance drops DPS potion, condenses 3 foods
   const bal = policy.specs['Druid/Balance'];
@@ -150,10 +163,37 @@ test('T25: deriveRequiredConsumablesPolicy enforces DPS potion drop, Resource Re
   assert.deepEqual(hunter.ammo?.items, ['Thorium Headed Arrow', 'Thorium Shells']);
   assert.equal(policy.tbdItems.length, 2);
 
+  // Rule 4B: Rogue/All poisons + Elemental Sharpening Stone additive (Dense Weightstone dropped)
+  const rogue = policy.specs['Rogue/All'];
+  assert.equal(rogue.weaponBuff?.mode, 'all');
+  assert.deepEqual(rogue.weaponBuff?.items, [
+    'Deadly Poison IV',
+    'Instant Poison VI',
+    'Elemental Sharpening Stone',
+  ]);
+
+  // Rule 4B: Warrior Arms/Fury and Protection both use Elemental Sharpening Stone alone (Dense Weightstone dropped)
+  const warrDps = policy.specs['Warrior/Arms/Fury'];
+  assert.equal(warrDps.weaponBuff?.mode, 'all');
+  assert.deepEqual(warrDps.weaponBuff?.items, ['Elemental Sharpening Stone']);
+
+  const warrProt = policy.specs['Warrior/Protection'];
+  assert.equal(warrProt.weaponBuff?.mode, 'all');
+  assert.deepEqual(warrProt.weaponBuff?.items, ['Elemental Sharpening Stone']);
+
   // Rendered sheet rows verification
   const layout = renderRequiredConsumablesSheetRows(policy);
   assert.deepEqual(layout.rows[0], [...REQUIRED_CONSUMABLES_HEADER]);
-  assert.equal(layout.dataRowCount, 8);
+  assert.equal(layout.dataRowCount, 10);
+
+  const rogueRow = layout.rows.find(r => r[0] === 'Rogue' && r[1] === 'All');
+  assert.equal(rogueRow?.[5], 'Deadly Poison IV; Instant Poison VI; Elemental Sharpening Stone');
+
+  const warrDpsRow = layout.rows.find(r => r[0] === 'Warrior' && r[1] === 'Arms/Fury');
+  assert.equal(warrDpsRow?.[5], 'Elemental Sharpening Stone');
+
+  const warrProtRow = layout.rows.find(r => r[0] === 'Warrior' && r[1] === 'Protection');
+  assert.equal(warrProtRow?.[5], 'Elemental Sharpening Stone');
 
   const hunterRow = layout.rows.find(r => r[0] === 'Hunter');
   assert.ok(hunterRow);
@@ -219,6 +259,18 @@ test('T25: committed src/data/forever-consumables-policy.json covers all 18 poli
   const phalanxEntries = protPal.elixirs.filter(e => e.item === 'Elixir of the Phalanx');
   assert.equal(phalanxEntries.length, 1);
   assert.deepEqual(phalanxEntries[0].types, ['Armor', 'Health']);
+
+  // Verify Rule 4B weapon buffs on Rogue/All, Warrior/Arms/Fury, and Warrior/Protection in committed JSON
+  assert.equal(policy.specs['Rogue/All'].weaponBuff?.mode, 'all');
+  assert.deepEqual(policy.specs['Rogue/All'].weaponBuff?.items, [
+    'Deadly Poison IV',
+    'Instant Poison VI',
+    'Elemental Sharpening Stone',
+  ]);
+  assert.equal(policy.specs['Warrior/Arms/Fury'].weaponBuff?.mode, 'all');
+  assert.deepEqual(policy.specs['Warrior/Arms/Fury'].weaponBuff?.items, ['Elemental Sharpening Stone']);
+  assert.equal(policy.specs['Warrior/Protection'].weaponBuff?.mode, 'all');
+  assert.deepEqual(policy.specs['Warrior/Protection'].weaponBuff?.items, ['Elemental Sharpening Stone']);
 });
 
 test('T25: publishRequiredConsumablesPolicy creates tab, applies idempotent dark-mode styling, and writes JSON without touching other tabs', async (t) => {
@@ -307,14 +359,14 @@ test('T25: publishRequiredConsumablesPolicy creates tab, applies idempotent dark
 
   assert.equal(res1.ok, true);
   assert.equal(res1.createdTab, true);
-  assert.equal(res1.policySpecCount, 8);
+  assert.equal(res1.policySpecCount, 10);
   assert.equal(res1.formatted, true);
   assert.ok(fs.existsSync(jsonOut));
 
   // Verify dark-mode formatting & frozen header + BasicFilter
   const fmt1 = batches[1];
   assert.ok(fmt1.some(r => r.updateSheetProperties?.properties?.gridProperties?.frozenRowCount === 1));
-  assert.ok(fmt1.some(r => r.setBasicFilter?.filter?.range?.endRowIndex === 9));
+  assert.ok(fmt1.some(r => r.setBasicFilter?.filter?.range?.endRowIndex === 11));
   assert.ok(fmt1.some(r => JSON.stringify(r.repeatCell?.cell?.userEnteredFormat?.backgroundColor) === JSON.stringify(DARK_THEME.bgBase)));
   assert.ok(fmt1.some(r => JSON.stringify(r.repeatCell?.cell?.userEnteredFormat?.textFormat?.foregroundColor) === JSON.stringify(DARK_THEME.softText)));
 
