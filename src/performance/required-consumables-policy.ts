@@ -175,6 +175,7 @@ export function buildSpecAliasMaps(): {
     'Druid/Feral/Tank': 'Druid/Feral Tank',
     'Druid/Feral DPS': 'Druid/Feral DPS',
     'Druid/Feral Tank': 'Druid/Feral Tank',
+    'Druid/Guardian': 'Druid/Feral Tank',
     'Druid/Restoration': 'Druid/Restoration',
     'Hunter/All': 'Hunter/All',
     'Hunter/Beast Mastery': 'Hunter/All',
@@ -227,13 +228,19 @@ export function resolvePolicyForSpec(
   const role = (query.role ?? '').trim();
   const roleNorm = role.toLowerCase();
 
-  // Handle Druid Feral role split first
-  if (cls.toLowerCase() === 'druid' && spec.toLowerCase().startsWith('feral')) {
-    if (roleNorm === 'tank' || /tank/i.test(spec)) {
+  // Handle Druid Guardian & Feral role split first
+  if (cls.toLowerCase() === 'druid') {
+    const specLower = spec.toLowerCase();
+    if (specLower === 'guardian') {
       return policy.specs['Druid/Feral Tank'] ?? null;
     }
-    if (roleNorm === 'dps' || /dps|cat/i.test(spec)) {
-      return policy.specs['Druid/Feral DPS'] ?? null;
+    if (specLower.startsWith('feral')) {
+      if (roleNorm === 'tank' || /tank/i.test(spec)) {
+        return policy.specs['Druid/Feral Tank'] ?? null;
+      }
+      if (roleNorm === 'dps' || /dps|cat/i.test(spec)) {
+        return policy.specs['Druid/Feral DPS'] ?? null;
+      }
     }
   }
 
