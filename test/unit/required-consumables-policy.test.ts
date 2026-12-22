@@ -32,9 +32,10 @@ const ALL_CONSUMABLES_HEADER = [
 function makeFixtureRows(): string[][] {
   return [
     ALL_CONSUMABLES_HEADER,
-    // Druid Balance (DPS): DPS potion MUST be dropped; multiple foods condensed
+    // Druid Balance (DPS): DPS potion MUST be dropped; multiple foods condensed; multiple elixirs rendered newline-separated
     ['Druid', 'Balance', 'DPS', 'Flasks', 'Spell Power', 'Flask of Supreme Power', 'Primary', 'Limit: 1 total', 'Required'],
     ['Druid', 'Balance', 'DPS', 'Elixirs / Juju', 'Nature', 'Elixir of Nature Power', 'Primary', 'Limit: 1 per buff type', 'Required'],
+    ['Druid', 'Balance', 'DPS', 'Elixirs / Juju', 'Stat and Crit', 'Mongoose/Elixir of Sages (Any 2% crit)', 'Primary', 'Limit: 1 per buff type', 'Required'],
     ['Druid', 'Balance', 'DPS', 'Food', 'Intellect', 'Soaring Pamplona (Relevant food)', 'Primary', 'Limit: 1 total', 'Required'],
     ['Druid', 'Balance', 'DPS', 'Food', 'Spell Power', 'Baked Salmon', 'Primary', 'Limit: 1 total', 'Required'],
     ['Druid', 'Balance', 'DPS', 'Food', 'Spell Power', 'Nightfin Soup', 'Alternative', 'Limit: 1 total', 'Required'],
@@ -214,8 +215,16 @@ test('T25: deriveRequiredConsumablesPolicy enforces DPS potion drop, Resource Re
   assert.equal(retRow?.[5], 'one of: Brilliant Wizard Oil / Shadow Oil');
 
   const balRow = layout.rows.find(r => r[0] === 'Druid' && r[1] === 'Balance');
+  assert.equal(balRow?.[4], 'Elixir of Nature Power\nMongoose/Elixir of Sages (Any 2% crit)');
   assert.equal(balRow?.[6], 'Soaring Pamplona (Relevant food) / Baked Salmon / Nightfin Soup');
   assert.equal(balRow?.[7], '—');
+
+  // JSON policy keeps elixirs as structured arrays (not joined strings)
+  assert.ok(Array.isArray(bal.elixirs));
+  assert.deepEqual(bal.elixirs.map(e => e.item), [
+    'Elixir of Nature Power',
+    'Mongoose/Elixir of Sages (Any 2% crit)',
+  ]);
 
   // With 0 TBD items, footnote block uses "Policy Notes" header and omits TBD rows
   assert.equal(layout.rows[layout.footnoteStartRow][0], 'Policy Notes');
@@ -399,11 +408,21 @@ test('T25: publishRequiredConsumablesPolicy creates tab, applies idempotent dark
   assert.equal(res1.formatted, true);
   assert.ok(fs.existsSync(jsonOut));
 
-  // Verify dark-mode formatting & frozen header + BasicFilter
+  // Verify dark-mode formatting, wrapStrategy=WRAP on Elixirs, autoResizeDimensions on data rows, frozen header & BasicFilter
   const fmt1 = batches[1];
   assert.ok(fmt1.some(r => r.updateSheetProperties?.properties?.gridProperties?.frozenRowCount === 1));
   assert.ok(fmt1.some(r => r.setBasicFilter?.filter?.range?.endRowIndex === 11));
   assert.ok(fmt1.some(r => JSON.stringify(r.repeatCell?.cell?.userEnteredFormat?.backgroundColor) === JSON.stringify(DARK_THEME.bgBase)));
+  assert.ok(fmt1.some(r =>
+    r.repeatCell?.range?.startColumnIndex === 4
+    && r.repeatCell?.range?.endColumnIndex === 5
+    && r.repeatCell?.cell?.userEnteredFormat?.wrapStrategy === 'WRAP',
+  ));
+  assert.ok(fmt1.some(r =>
+    r.autoResizeDimensions?.dimensions?.dimension === 'ROWS'
+    && r.autoResizeDimensions?.dimensions?.startIndex === 1
+    && r.autoResizeDimensions?.dimensions?.endIndex === 11,
+  ));
 
   // Second run on existing tab must be 100% idempotent
   const res2 = await publishRequiredConsumablesPolicy({

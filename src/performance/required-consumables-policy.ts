@@ -672,7 +672,7 @@ export function renderRequiredConsumablesSheetRows(
         : '—';
 
     const elixirsCell = sp.elixirs.length > 0
-      ? sp.elixirs.map(e => e.item).join('; ')
+      ? sp.elixirs.map(e => e.item).join('\n')
       : '—';
 
     const weaponCell = formatPolicyGroup(sp.weaponBuff);
@@ -911,6 +911,12 @@ export function buildRequiredConsumablesFormatRequests(
         { horizontalAlignment: 'CENTER', textFormat: { ...baseFont, foregroundColor: DARK_THEME.textMuted } },
         'userEnteredFormat(horizontalAlignment,textFormat)',
       ),
+      // Col E (Elixirs): explicit text wrapping for newline-separated multi-elixir lists
+      repeatCellReq(
+        gridRange(tab.sheetId, 1, tableEndRow, 4, 5),
+        { wrapStrategy: 'WRAP', verticalAlignment: 'MIDDLE' },
+        'userEnteredFormat(wrapStrategy,verticalAlignment)',
+      ),
     );
 
     // Muted dashes ("—")
@@ -993,7 +999,7 @@ export function buildRequiredConsumablesFormatRequests(
     },
   });
 
-  // 7. Readable column widths:
+  // 7. Readable column widths + auto-resize data row heights to fit multiline Elixirs cells:
   //    Class | Spec | Role | Flask | Elixirs | Weapon Buff | Food (pick 1) | Potions | Special
   const widthsPx = [95, 145, 75, 200, 340, 260, 290, 230, 260];
   for (let idx = 0; idx < widthsPx.length; idx++) {
@@ -1007,6 +1013,18 @@ export function buildRequiredConsumablesFormatRequests(
         },
         properties: { pixelSize: widthsPx[idx] },
         fields: 'pixelSize',
+      },
+    });
+  }
+  if (layout.dataRowCount > 0) {
+    reqs.push({
+      autoResizeDimensions: {
+        dimensions: {
+          sheetId: tab.sheetId,
+          dimension: 'ROWS',
+          startIndex: 1,
+          endIndex: tableEndRow,
+        },
       },
     });
   }
