@@ -77,11 +77,20 @@ test('T23: committed src/data/forever-top-consumables.json covers all 28 specs w
     }
   }
 
-  // Verify deterministic sheet rendering produces populated rows across all 28 specs
-  const { rows, meta } = buildTopConsumablesRowData(dataset, { minUsagePct: 4 });
-  assert.equal(rows[0].length, 8);
-  assert.equal(rows[0][0], 'Class');
-  assert.equal(rows[0][7], 'vs Wowhead Tier');
+  // Verify deterministic sheet rendering produces description header + shifted table header across all 28 specs
+  const { descriptionRows, tableHeaderRowIndex, header, rows, meta } = buildTopConsumablesRowData(dataset, { minUsagePct: 4 });
+  assert.equal(descriptionRows.length, 6, 'description block should occupy rows 1..6 (incl. spacer)');
+  assert.equal(tableHeaderRowIndex, 6, 'table header should sit on 0-based index 6 (row 7)');
+  assert.match(descriptionRows[0][0], /Top-100 Parser Consumable Usage/);
+  assert.match(descriptionRows[1][0], /Bandalar, Summit Guardian/);
+  assert.match(descriptionRows[2][0], /Usage %.*Parses \(n\/N\)/);
+  assert.match(descriptionRows[3][0], /Category \/ Consumable/);
+  assert.match(descriptionRows[4][0], /per-spec/);
+  assert.deepStrictEqual(rows[tableHeaderRowIndex], header);
+  assert.equal(header.length, 8);
+  assert.equal(header[0], 'Class');
+  assert.equal(header[7], 'vs Wowhead Tier');
+  assert.equal(rows.length, descriptionRows.length + 1 + meta.length);
   assert.ok(meta.length >= 400, `expected >= 400 sheet data rows, got ${meta.length}`);
   const uniqueSpecsInSheet = new Set(meta.map(m => `${m.className}|${m.specName}|${m.role}`));
   assert.equal(uniqueSpecsInSheet.size, 28, 'all 28 specs must appear on Top Consumables sheet');
@@ -377,7 +386,7 @@ test('T23: TopConsumablesSheetWriter creates tab, writes sorted rows, applies da
     logError: () => {},
   });
 
-  // First push: creates tab + writes rows + formats dark mode + BasicFilter
+  // First push: creates tab + writes description header + shifted table + dark mode + BasicFilter on table range
   const res1 = await writer.push(dataset);
   assert.equal(res1.ok, true);
   assert.equal(res1.tabName, DEFAULT_TOP_CONSUMABLES_TAB);
@@ -385,6 +394,17 @@ test('T23: TopConsumablesSheetWriter creates tab, writes sorted rows, applies da
   assert.equal(res1.formatted, true);
   assert.equal(res1.rowsWritten, renderTopConsumablesRows(dataset).length);
   assert.equal(writes.length, 1);
+
+  // Verify format batchUpdate freezes down through table header (row 7) and scopes BasicFilter to table range only
+  const fmtBatch = batchPayloads[batchPayloads.length - 1] as { requests: Array<Record<string, any>> };
+  const sheetPropsReq = fmtBatch.requests.find(r => r.updateSheetProperties);
+  assert.equal(sheetPropsReq?.updateSheetProperties?.properties?.gridProperties?.frozenRowCount, 7);
+  assert.equal(sheetPropsReq?.updateSheetProperties?.properties?.gridProperties?.frozenColumnCount, 0);
+  const filterReq = fmtBatch.requests.find(r => r.setBasicFilter);
+  assert.equal(filterReq?.setBasicFilter?.filter?.range?.startRowIndex, 6);
+  assert.equal(filterReq?.setBasicFilter?.filter?.range?.endRowIndex, res1.rowsWritten);
+  assert.ok(fmtBatch.requests.some(r => r.unmergeCells), 'must unmerge before re-merging for idempotency');
+  assert.equal(fmtBatch.requests.filter(r => r.mergeCells).length, 5, 'must merge the 5 text rows of the description block');
 
   // Second push: idempotent (does NOT recreate tab)
   const res2 = await writer.push(dataset);

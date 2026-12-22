@@ -2,13 +2,14 @@
  * Google Sheets writer for the `Top Consumables` tab in the WoW Forever
  * Raider Review workbook (Issue #107 / T23).
  *
- * Publishes empirical top-parser consumable usage per class/spec/role alongside
- * Wowhead T21 tier cross-references:
+ * Publishes a dark-mode description header block (title, method, column
+ * definitions, per-spec N note) followed by the filterable empirical table:
  *   Class | Spec | Role | Category | Consumable | Usage % | Parses (n/N) | vs Wowhead Tier
  *
  * Uses the exact same `GoogleSheetsService` / `SheetsAdapter` seam and
- * `DARK_THEME` palette as T18 (`review-sheet-writer.ts`), with frozen header
- * row, `BasicFilter`, clean column widths, and strictly idempotent re-runs.
+ * `DARK_THEME` palette as T18 (`review-sheet-writer.ts`), with frozen table
+ * header row, `BasicFilter` on the table range, clean column widths, and
+ * strictly idempotent re-runs.
  */
 import {
   GoogleSheetsError,
@@ -46,16 +47,62 @@ function compareAscii(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+/** Build the 6-row description header block placed above the table header (rows 1–6). */
+export function buildTopConsumablesDescriptionRows(
+  dataset: TopConsumablesDataset,
+  options: { minUsagePct?: number } = {},
+): string[][] {
+  const minUsagePct = options.minUsagePct ?? 4;
+  const enc = dataset.encounters[0];
+  const encLabel = enc?.name ?? 'Bandalar, Summit Guardian';
+  const sampledCounts = dataset.specs.map(s => s.parsesSampled).filter(n => n > 0);
+  const minN = sampledCounts.length > 0 ? Math.min(...sampledCounts) : 0;
+  const maxN = sampledCounts.length > 0 ? Math.max(...sampledCounts) : 0;
+  const nRange = minN === maxN ? `${minN}` : `${minN}–${maxN}`;
+
+  const padRow = (text: string): string[] => [text, '', '', '', '', '', '', ''];
+
+  return [
+    padRow(`Top-100 Parser Consumable Usage — WoW: Forever Phase 1 (${encLabel})`),
+    padRow(
+      `Method: Sampled from Warcraft Logs top-100 parses per class/spec on ${encLabel} (20-man, Forever); ` +
+      `N = top-100 parses sampled per spec (${nRange} of top 100 across ${dataset.totalSpecs} specs, ${dataset.totalParsesSampled} parses total). ` +
+      `Consumables detected from CombatantInfo pre-pull auras, cast events (potions/runes/explosives), and weapon temporary enchants.`,
+    ),
+    padRow(
+      `Columns — Usage %: share of sampled top-100 parses for that spec that used the consumable (= n/N).  |  ` +
+      `Parses (n/N): n parses out of N sampled top-100 parses for that spec used it (e.g. "27/30" = 27 of 30 sampled parses, 90%).`,
+    ),
+    padRow(
+      `Columns — Category / Consumable: consumable category (Flask, Elixir, Food, Weapon Buff, Potion, Rune, Explosive, Utility, Healthstone) then item name.  |  ` +
+      `vs Wowhead Tier: match against Wowhead Forever guide (Primary / Alternative / Not on Wowhead).`,
+    ),
+    padRow(
+      `Note: Percentages are per-spec (N varies by spec: ${nRange}); showing items with >= ${minUsagePct}% usage. ` +
+      `Sorted by Class → Spec → Role → Category → Usage % desc.`,
+    ),
+    padRow(''),
+  ];
+}
+
 /**
  * Flatten a `TopConsumablesDataset` into deterministic sorted rows for the
- * `Top Consumables` tab (default minUsagePct = 4% to keep the sheet scannable
- * while retaining every meaningful consumable used by >=1–2 top parsers).
+ * `Top Consumables` tab, prefixed by the description header block (rows 1–6)
+ * with the table header on row 7 (0-indexed `tableHeaderRowIndex = 6`).
  */
 export function buildTopConsumablesRowData(
   dataset: TopConsumablesDataset,
   options: { minUsagePct?: number } = {},
-): { header: string[]; rows: string[][]; meta: TopConsumablesRowMeta[] } {
+): {
+  descriptionRows: string[][];
+  tableHeaderRowIndex: number;
+  header: string[];
+  rows: string[][];
+  meta: TopConsumablesRowMeta[];
+} {
   const minUsagePct = options.minUsagePct ?? 4;
+  const descriptionRows = buildTopConsumablesDescriptionRows(dataset, { minUsagePct });
+  const tableHeaderRowIndex = descriptionRows.length;
   const header = [
     'Class',
     'Spec',
@@ -74,7 +121,7 @@ export function buildTopConsumablesRowData(
   );
 
   const meta: TopConsumablesRowMeta[] = [];
-  const rows: string[][] = [header];
+  const rows: string[][] = [...descriptionRows, header];
 
   for (const spec of sortedSpecs) {
     for (const cat of CATEGORY_ORDER) {
@@ -106,7 +153,7 @@ export function buildTopConsumablesRowData(
     }
   }
 
-  return { header, rows, meta };
+  return { descriptionRows, tableHeaderRowIndex, header, rows, meta };
 }
 
 export function renderTopConsumablesRows(
@@ -157,10 +204,11 @@ function tierBadgeStyle(tier: WowheadTierMatch): { bg: RgbColor; fg: RgbColor } 
 export function buildTopConsumablesFormatRequests(input: {
   tab: WorkbookTabInfo;
   meta: TopConsumablesRowMeta[];
+  tableHeaderRowIndex?: number;
 }): Array<Record<string, unknown>> {
-  const { tab, meta } = input;
+  const { tab, meta, tableHeaderRowIndex = 6 } = input;
   const cols = 8;
-  const totalRows = meta.length + 1;
+  const totalRows = tableHeaderRowIndex + 1 + meta.length;
   const reqs: Array<Record<string, unknown>> = [];
   const baseFont = { fontFamily: 'Roboto', fontSize: 10, foregroundColor: DARK_THEME.textPrimary, bold: false };
   const subtleBorder = {
@@ -170,15 +218,24 @@ export function buildTopConsumablesFormatRequests(input: {
     bottom: { style: 'SOLID_MEDIUM', width: 2, color: DARK_THEME.borderHeader },
   };
 
-  // Resize grid if needed + freeze header row + tab color
+  // Clear any prior merges in the header/description block before re-applying (strictly idempotent)
+  if (tableHeaderRowIndex > 0) {
+    reqs.push({
+      unmergeCells: {
+        range: gridRange(tab.sheetId, 0, tableHeaderRowIndex + 1, 0, cols),
+      },
+    });
+  }
+
+  // Resize grid + freeze down through the table header row (not frozenColumnCount so merged A:H banner rows are valid)
   reqs.push({
     updateSheetProperties: {
       properties: {
         sheetId: tab.sheetId,
         tabColorStyle: { rgbColor: DARK_THEME.tabSummary },
         gridProperties: {
-          frozenRowCount: 1,
-          frozenColumnCount: 2,
+          frozenRowCount: tableHeaderRowIndex + 1,
+          frozenColumnCount: 0,
           rowCount: Math.max(totalRows + 10, 50),
           columnCount: Math.max(cols, 10),
         },
@@ -201,10 +258,101 @@ export function buildTopConsumablesFormatRequests(input: {
     ),
   );
 
-  // Header row styling
+  // Description header block styling (rows 0..tableHeaderRowIndex-1)
+  if (tableHeaderRowIndex > 0) {
+    // Merge each non-spacer description row across A:H so full text reads cleanly without clipping
+    const descContentRows = Math.max(0, tableHeaderRowIndex - 1);
+    for (let r = 0; r < descContentRows; r++) {
+      reqs.push({
+        mergeCells: {
+          range: gridRange(tab.sheetId, r, r + 1, 0, cols),
+          mergeType: 'MERGE_ALL',
+        },
+      });
+    }
+
+    // Row 0: Title banner
+    reqs.push(
+      repeatCellReq(
+        gridRange(tab.sheetId, 0, 1, 0, cols),
+        {
+          backgroundColor: DARK_THEME.bgHeader,
+          textFormat: { ...baseFont, fontSize: 12, bold: true },
+          wrapStrategy: 'WRAP',
+          borders: headerBorder,
+        },
+        'userEnteredFormat(backgroundColor,textFormat,wrapStrategy,borders)',
+      ),
+      {
+        updateDimensionProperties: {
+          range: { sheetId: tab.sheetId, dimension: 'ROWS', startIndex: 0, endIndex: 1 },
+          properties: { pixelSize: 32 },
+          fields: 'pixelSize',
+        },
+      },
+    );
+
+    // Rows 1..descContentRows-2: Method & column definitions
+    if (descContentRows > 2) {
+      reqs.push(
+        repeatCellReq(
+          gridRange(tab.sheetId, 1, descContentRows - 1, 0, cols),
+          {
+            backgroundColor: DARK_THEME.bgSection,
+            textFormat: { ...baseFont, fontSize: 10, foregroundColor: DARK_THEME.textPrimary },
+            wrapStrategy: 'WRAP',
+            borders: subtleBorder,
+          },
+          'userEnteredFormat(backgroundColor,textFormat,wrapStrategy,borders)',
+        ),
+        {
+          updateDimensionProperties: {
+            range: { sheetId: tab.sheetId, dimension: 'ROWS', startIndex: 1, endIndex: descContentRows - 1 },
+            properties: { pixelSize: 34 },
+            fields: 'pixelSize',
+          },
+        },
+      );
+    }
+
+    // Last content row: muted italic per-spec N / sorting note
+    if (descContentRows >= 2) {
+      const noteRow = descContentRows - 1;
+      reqs.push(
+        repeatCellReq(
+          gridRange(tab.sheetId, noteRow, noteRow + 1, 0, cols),
+          {
+            backgroundColor: DARK_THEME.bgSection,
+            textFormat: { ...baseFont, fontSize: 9, italic: true, foregroundColor: DARK_THEME.textMuted },
+            wrapStrategy: 'WRAP',
+            borders: subtleBorder,
+          },
+          'userEnteredFormat(backgroundColor,textFormat,wrapStrategy,borders)',
+        ),
+        {
+          updateDimensionProperties: {
+            range: { sheetId: tab.sheetId, dimension: 'ROWS', startIndex: noteRow, endIndex: noteRow + 1 },
+            properties: { pixelSize: 24 },
+            fields: 'pixelSize',
+          },
+        },
+      );
+    }
+
+    // Spacer row directly above table header
+    reqs.push({
+      updateDimensionProperties: {
+        range: { sheetId: tab.sheetId, dimension: 'ROWS', startIndex: tableHeaderRowIndex - 1, endIndex: tableHeaderRowIndex },
+        properties: { pixelSize: 10 },
+        fields: 'pixelSize',
+      },
+    });
+  }
+
+  // Table header row styling (shifted below description block)
   reqs.push(
     repeatCellReq(
-      gridRange(tab.sheetId, 0, 1, 0, cols),
+      gridRange(tab.sheetId, tableHeaderRowIndex, tableHeaderRowIndex + 1, 0, cols),
       {
         backgroundColor: DARK_THEME.bgHeader,
         textFormat: { ...baseFont, bold: true },
@@ -214,16 +362,16 @@ export function buildTopConsumablesFormatRequests(input: {
     ),
     {
       updateDimensionProperties: {
-        range: { sheetId: tab.sheetId, dimension: 'ROWS', startIndex: 0, endIndex: 1 },
+        range: { sheetId: tab.sheetId, dimension: 'ROWS', startIndex: tableHeaderRowIndex, endIndex: tableHeaderRowIndex + 1 },
         properties: { pixelSize: 34 },
         fields: 'pixelSize',
       },
     },
   );
 
-  // Zebra striping + usage % / tier highlights (grouped per row for clean dark readability)
+  // Zebra striping + usage % / tier highlights for data rows
   for (let i = 0; i < meta.length; i++) {
-    const rowIdx = i + 1;
+    const rowIdx = tableHeaderRowIndex + 1 + i;
     const m = meta[i];
     const rowBg = i % 2 === 1 ? DARK_THEME.bgAltRow : DARK_THEME.bgBase;
     const badge = tierBadgeStyle(m.vsWowheadTier);
@@ -279,11 +427,11 @@ export function buildTopConsumablesFormatRequests(input: {
     });
   });
 
-  // Basic filter over populated range (idempotent)
+  // Basic filter strictly on the table range (header row through last data row, excluding description block)
   reqs.push({
     setBasicFilter: {
       filter: {
-        range: gridRange(tab.sheetId, 0, totalRows, 0, cols),
+        range: gridRange(tab.sheetId, tableHeaderRowIndex, totalRows, 0, cols),
       },
     },
   });
@@ -366,7 +514,7 @@ export class TopConsumablesSheetWriter {
       let tab = workbook.tabs.find(t => t.title.toLowerCase() === this.tabName.toLowerCase());
       let createdTab = false;
 
-      const { rows, meta } = buildTopConsumablesRowData(dataset, { minUsagePct: this.minUsagePct });
+      const { rows, meta, tableHeaderRowIndex } = buildTopConsumablesRowData(dataset, { minUsagePct: this.minUsagePct });
 
       if (!tab) {
         if (!this.sheets.hasBatchUpdate) {
@@ -410,7 +558,7 @@ export class TopConsumablesSheetWriter {
 
       let formatted = false;
       if (this.sheets.hasBatchUpdate) {
-        const formatReqs = buildTopConsumablesFormatRequests({ tab, meta });
+        const formatReqs = buildTopConsumablesFormatRequests({ tab, meta, tableHeaderRowIndex });
         await this.sheets.batchUpdate(
           `/v4/spreadsheets/${encodeURIComponent(sheetId)}:batchUpdate`,
           { requests: formatReqs },
