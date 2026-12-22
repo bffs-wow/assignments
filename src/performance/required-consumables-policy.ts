@@ -676,14 +676,13 @@ function formatPolicyGroup(group: PolicyItemGroup | null): string {
 export interface RequiredConsumablesSheetLayout {
   rows: string[][];
   dataRowCount: number;
-  footnoteStartRow: number;
   tbdCells: Array<{ row: number; col: number }>;
   mutedDashCells: Array<{ row: number; col: number }>;
 }
 
 /**
- * Render the `Required Consumables` tab rows (row 1 filterable header,
- * 1 row per policy spec, plus TBD & policy notes below the table).
+ * Render the `Required Consumables` tab rows: row 1 filterable header +
+ * 1 row per policy spec (no footnote/notes block below the table).
  */
 export function renderRequiredConsumablesSheetRows(
   policy: RequiredConsumablesPolicyDocument,
@@ -746,68 +745,9 @@ export function renderRequiredConsumablesSheetRows(
     }
   }
 
-  // Blank spacer + Footnote block below the filterable table
-  rows.push(['', '', '', '', '', '', '', '', '', '']);
-  const footnoteStartRow = rows.length;
-  rows.push([
-    policy.tbdItems.length > 0 ? 'Policy Notes & TBD Items' : 'Policy Notes',
-    `Derived from "${policy.sourceTab}" (policy v${policy.policyVersion})`,
-    '',
-    '',
-    '',
-    '',
-    '',
-    '',
-    '',
-    '',
-  ]);
-
-  if (policy.tbdItems.length > 0) {
-    for (const tbd of policy.tbdItems) {
-      rows.push([
-        'TBD',
-        `${tbd.class} (${tbd.spec})`,
-        tbd.section,
-        tbd.item,
-        tbd.reason,
-        '',
-        '',
-        '',
-        '',
-        '',
-      ]);
-    }
-  }
-
-  rows.push([
-    'Policy Scope',
-    'DPS Potions',
-    'Excluded (except Hunter)',
-    'On-use DPS combat potions are expected from raiders but not enforced in Required policy. Healers and Hunters keep required mana potions; Tanks keep Greater Stoneshield Potion.',
-    '',
-    '',
-    '',
-    '',
-    '',
-    '',
-  ]);
-  rows.push([
-    'Policy Scope',
-    'Resource Recovery',
-    'Included when Required',
-    'Includes all Required Resource Recovery items from All Consumables (Dark Rune/Demonic Rune for healers & Hunters; Thistle Tea for Feral DPS & Rogues).',
-    '',
-    '',
-    '',
-    '',
-    '',
-    '',
-  ]);
-
   return {
     rows,
     dataRowCount: specList.length,
-    footnoteStartRow,
     tbdCells,
     mutedDashCells,
   };
@@ -984,49 +924,7 @@ export function buildRequiredConsumablesFormatRequests(
     }
   }
 
-  // 5. Footnote block below the table
-  if (layout.footnoteStartRow < totalRows) {
-    reqs.push(
-      repeatCellReq(
-        gridRange(tab.sheetId, layout.footnoteStartRow, layout.footnoteStartRow + 1, 0, colCount),
-        {
-          backgroundColor: DARK_THEME.bgHeader,
-          textFormat: { ...baseFont, bold: true },
-          borders: headerBorder,
-        },
-        'userEnteredFormat(backgroundColor,textFormat,borders)',
-      ),
-    );
-    for (let r = layout.footnoteStartRow + 1; r < totalRows; r++) {
-      const label = layout.rows[r]?.[0] ?? '';
-      const isTbd = label === 'TBD';
-      reqs.push(
-        repeatCellReq(
-          gridRange(tab.sheetId, r, r + 1, 0, 1),
-          isTbd
-            ? {
-                backgroundColor: DARK_THEME.softBg,
-                horizontalAlignment: 'CENTER',
-                textFormat: { ...baseFont, bold: true, foregroundColor: DARK_THEME.softText },
-              }
-            : {
-                horizontalAlignment: 'CENTER',
-                textFormat: { ...baseFont, bold: true, foregroundColor: DARK_THEME.textMuted },
-              },
-          isTbd
-            ? 'userEnteredFormat(backgroundColor,horizontalAlignment,textFormat)'
-            : 'userEnteredFormat(horizontalAlignment,textFormat)',
-        ),
-        repeatCellReq(
-          gridRange(tab.sheetId, r, r + 1, 1, colCount),
-          { textFormat: { ...baseFont, foregroundColor: DARK_THEME.textMuted } },
-          'userEnteredFormat.textFormat.foregroundColor',
-        ),
-      );
-    }
-  }
-
-  // 6. Active BasicFilter on header + policy spec rows (excludes footnote block)
+  // 5. Active BasicFilter on header + policy spec rows
   reqs.push({
     setBasicFilter: {
       filter: {
@@ -1035,7 +933,7 @@ export function buildRequiredConsumablesFormatRequests(
     },
   });
 
-  // 7. Readable column widths + auto-resize data row heights to fit multiline Elixirs cells:
+  // 6. Readable column widths + auto-resize data row heights to fit multiline Elixirs cells:
   //    Class | Spec | Role | Flask | Elixirs | Weapon Buff | Food (pick 1) | Potions | Resource Recovery | Special
   const widthsPx = [95, 145, 75, 200, 340, 260, 290, 230, 190, 250];
   for (let idx = 0; idx < widthsPx.length; idx++) {

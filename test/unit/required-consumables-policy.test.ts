@@ -235,12 +235,12 @@ test('T25: deriveRequiredConsumablesPolicy enforces DPS potion drop, Required Re
     'Mongoose/Elixir of Sages (Any 2% crit)',
   ]);
 
-  // With 0 TBD items, footnote block uses "Policy Notes" header and omits TBD rows
-  assert.equal(layout.rows[layout.footnoteStartRow][0], 'Policy Notes');
-  assert.equal(layout.rows.slice(layout.footnoteStartRow).some(r => r[0] === 'TBD'), false);
+  // Tab renders ONLY header + policy spec rows (no Policy Notes / TBD / Policy Scope footnote rows)
+  assert.equal(layout.rows.length, layout.dataRowCount + 1);
+  assert.equal(layout.rows.some(r => /Policy Notes|Policy Scope/i.test(r[0] ?? '')), false);
 });
 
-test('T25: generic TBD exclusion still footnotes explicit TBD expectation or "?" item text when present', () => {
+test('T25: generic TBD exclusion still records TBD metadata in JSON without appending sheet footnote rows', () => {
   const tbdPolicy = deriveRequiredConsumablesPolicy([
     ALL_CONSUMABLES_HEADER,
     ['Mage', 'All', 'DPS', 'Flasks', 'Flasks', 'Flask of Supreme Power OR Wisdom?', 'Primary', 'Limit: 1', 'Required'],
@@ -251,9 +251,8 @@ test('T25: generic TBD exclusion still footnotes explicit TBD expectation or "?"
   assert.equal(tbdPolicy.specs['Mage/All'].flask, null);
   assert.equal(tbdPolicy.specs['Mage/All'].flaskStatus, 'tbd');
   const layout = renderRequiredConsumablesSheetRows(tbdPolicy);
+  assert.equal(layout.rows.length, 2, 'sheet contains only header + 1 policy row (no footnote rows)');
   assert.equal(layout.rows[1][3], 'TBD (pending decision)');
-  assert.equal(layout.rows[layout.footnoteStartRow][0], 'Policy Notes & TBD Items');
-  assert.equal(layout.rows.slice(layout.footnoteStartRow).filter(r => r[0] === 'TBD').length, 2);
 });
 
 test('T25: committed src/data/forever-consumables-policy.json covers all 18 policy specs, all 28 standards aliases, and passes all rules', () => {
