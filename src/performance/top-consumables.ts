@@ -124,6 +124,16 @@ export interface TopConsumableItemEntry {
   vsWowheadTier: WowheadTierMatch;
 }
 
+export interface EncounterSpecTopConsumables {
+  encounterId: number;
+  encounterName: string;
+  encounterZone: string;
+  parsesAvailable: number;
+  parsesSampled: number;
+  categoryCoverage: Record<TopConsumableCategory, { count: number; pct: number }>;
+  itemsByCategory: Partial<Record<TopConsumableCategory, TopConsumableItemEntry[]>>;
+}
+
 export interface SpecTopConsumables {
   className: string;
   specName: string;
@@ -135,8 +145,10 @@ export interface SpecTopConsumables {
   parsesSampled: number;
   /** Percentage of sampled parses having >=1 consumable in each category. */
   categoryCoverage: Record<TopConsumableCategory, { count: number; pct: number }>;
-  /** Ranked usage per item grouped by category. */
+  /** Ranked usage per item grouped by category (ALL consumables observed; zero filtering). */
   itemsByCategory: Partial<Record<TopConsumableCategory, TopConsumableItemEntry[]>>;
+  /** v2 per-encounter breakdown keyed by stringified encounterId (e.g. "3337", "3346", "251084"). */
+  byEncounter?: Record<string, EncounterSpecTopConsumables>;
 }
 
 export interface TopConsumablesCostLedger {
@@ -148,13 +160,28 @@ export interface TopConsumablesCostLedger {
   rateLimitAfter: RateLimit | null;
 }
 
+export interface DatasetEncounterSummary {
+  id: number;
+  name: string;
+  zone: string;
+  rankingsAvailable?: number;
+  parsesSampled?: number;
+  uniqueReportFightsTotal?: number;
+  uniqueReportFightsQueried?: number;
+  complete?: boolean;
+}
+
 export interface TopConsumablesDataset {
-  schemaVersion: '1.0.0';
+  schemaVersion: '1.0.0' | '2.0.0';
   generatedAt: string;
   instance: 'forever';
-  encounters: Array<{ id: number; name: string; zone: string }>;
+  status?: 'in-progress' | 'complete';
+  completionPct?: number;
+  encounters: DatasetEncounterSummary[];
   totalSpecs: number;
+  totalParsesAvailable?: number;
   totalParsesSampled: number;
+  uniqueReportFightsTotal?: number;
   uniqueReportFightsQueried: number;
   wowheadReferenceSource: string;
   costLedger: TopConsumablesCostLedger;
@@ -206,6 +233,8 @@ export interface TopConsumablesCheckpoint {
     fightId: number;
     fetchedAt: string;
     players: Record<string, ExtractedPlayerConsumables>;
+    /** Set when a report is private/deleted/inaccessible so resumes skip it without re-querying. */
+    unavailableReason?: string;
   }>;
   enchantCatalog: Record<number, string>;
   costLedger: TopConsumablesCostLedger;
@@ -300,6 +329,7 @@ const CANONICAL_AURA_OVERRIDES: Readonly<Record<number, { category: TopConsumabl
 
 /** Known WoW Forever combat food aura IDs (non-XP Well Fed buffs). */
 const CANONICAL_FOOD_BY_ID: Readonly<Record<number, string>> = {
+  18125: 'Blessed Sunfruit',
   18192: 'Grilled Squid',
   18194: 'Nightfin Soup',
   22730: 'Runn Tum Tuber Surprise',
@@ -1053,7 +1083,7 @@ export async function runTopConsumablesAnalysis(
   const saveCheckpoint = () => {
     checkpoint.updatedAt = new Date().toISOString();
     checkpoint.costLedger.rateLimitAfter = wcl.getRateLimit();
-    fs.writeFileSync(checkpointPath, JSON.stringify(checkpoint, null, 2));
+    writeJsonAtomic(checkpointPath, checkpoint);
   };
 
   // 3. Plan deduplicated report-fight schedule
@@ -1104,6 +1134,15 @@ export async function runTopConsumablesAnalysis(
           fetchedAt: new Date().toISOString(),
           players,
         };
+      } else {
+        // Record null/inaccessible report so resumes do not spin on deleted/private logs
+        checkpoint.reportFights[item.rfKey] = {
+          reportCode: item.reportCode,
+          fightId: item.fightId,
+          fetchedAt: new Date().toISOString(),
+          players: {},
+          unavailableReason: 'report returned null',
+        };
       }
       fetchedThisRun += 1;
 
@@ -1122,6 +1161,15 @@ export async function runTopConsumablesAnalysis(
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       log(`[top-consumables] WARN ${item.rfKey}: ${msg}`);
+      if (/permission|private|does not exist|not found|inaccessible/i.test(msg)) {
+        checkpoint.reportFights[item.rfKey] = {
+          reportCode: item.reportCode,
+          fightId: item.fightId,
+          fetchedAt: new Date().toISOString(),
+          players: {},
+          unavailableReason: msg.slice(0, 160),
+        };
+      }
       saveCheckpoint();
       if (/rate.?limit|429|quota/i.test(msg)) {
         stoppedForQuota = true;
@@ -1172,4 +1220,612 @@ export async function runTopConsumablesAnalysis(
   });
 
   return { dataset, checkpointPath, stoppedForQuota };
+}
+
+// ---------------------------------------------------------------------------
+// Multi-Encounter Resumable Expansion (Issue #113 / T26, schemaVersion 2.0.0)
+// ---------------------------------------------------------------------------
+
+export interface EncounterExpansionConfig {
+  id: number;
+  name: string;
+  zone: string;
+}
+
+/**
+ * Default T26 staged expansion order:
+ *   1. Bandalar, Summit Guardian (3337, Hyjal Summit) — full top-100/spec (~2,800 entries)
+ *   2. Kathris the Haunted (3346, Hyjal Summit) — breadth boss #2
+ *   3. Onyxia (251084, Onyxia) — breadth boss #3
+ */
+export const DEFAULT_EXPANSION_ENCOUNTERS: readonly EncounterExpansionConfig[] = [
+  { id: 3337, name: 'Bandalar, Summit Guardian', zone: 'Hyjal Summit' },
+  { id: 3346, name: 'Kathris the Haunted', zone: 'Hyjal Summit' },
+  { id: 251084, name: 'Onyxia', zone: 'Onyxia' },
+];
+
+export interface EncounterDataBundle {
+  encounter: EncounterExpansionConfig;
+  rankingsCache: SpecRankingsCache | null;
+  checkpoint: TopConsumablesCheckpoint | null;
+}
+
+/** Atomically write JSON via a sibling `.tmp` file + rename to protect long-running checkpoints. */
+export function writeJsonAtomic(filePath: string, data: unknown): void {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const tmpPath = `${filePath}.${process.pid}.tmp`;
+  fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2) + '\n', 'utf8');
+  fs.renameSync(tmpPath, filePath);
+}
+
+/** Count unique `(reportCode, fightID)` keys referenced in a rankings cache. */
+export function countUniqueRankingReportFights(rankingsCache: SpecRankingsCache | null): number {
+  if (!rankingsCache) return 0;
+  const set = new Set<string>();
+  for (const s of Object.values(rankingsCache.specs)) {
+    for (const r of s.rankings) {
+      if (r.report?.code && r.report?.fightID) {
+        set.add(`${r.report.code}:${r.report.fightID}`);
+      }
+    }
+  }
+  return set.size;
+}
+
+function summarizePlayersForSpec(
+  specDef: ForeverSpecDef,
+  sampledPlayers: readonly ExtractedPlayerConsumables[],
+  enchantCatalog: Readonly<Record<number, string>>,
+  wowheadLookup: Map<string, WowheadSpecIndex>,
+  standards: ForeverStandards,
+): {
+  categoryCoverage: Record<TopConsumableCategory, { count: number; pct: number }>;
+  itemsByCategory: Partial<Record<TopConsumableCategory, TopConsumableItemEntry[]>>;
+} {
+  const n = sampledPlayers.length;
+  const catHits: Record<TopConsumableCategory, number> = {
+    Flask: 0,
+    Elixir: 0,
+    Food: 0,
+    'Weapon Buff': 0,
+    Potion: 0,
+    Rune: 0,
+    Explosive: 0,
+    Utility: 0,
+    Healthstone: 0,
+  };
+
+  const itemCounts = new Map<
+    string,
+    { category: TopConsumableCategory; name: string; abilityIds: Set<number>; count: number }
+  >();
+
+  for (const p of sampledPlayers) {
+    const seenCats = new Set<TopConsumableCategory>();
+    const seenItems = new Set<string>();
+
+    const recordItem = (category: TopConsumableCategory, name: string, abilityId: number) => {
+      seenCats.add(category);
+      const itemKey = `${category}::${name.toLowerCase()}`;
+      if (seenItems.has(itemKey)) return;
+      seenItems.add(itemKey);
+      let entry = itemCounts.get(itemKey);
+      if (!entry) {
+        entry = { category, name, abilityIds: new Set<number>(), count: 0 };
+        itemCounts.set(itemKey, entry);
+      }
+      entry.count += 1;
+      if (abilityId > 0) entry.abilityIds.add(abilityId);
+    };
+
+    for (const aura of p.auras) {
+      const cls = classifyTopParserAura(aura.id, aura.name);
+      if (cls) recordItem(cls.category, cls.name, aura.id);
+    }
+
+    for (const enchId of p.weaponTempEnchantIds) {
+      const enchName = CANONICAL_WEAPON_BUFF_BY_ENCHANT_ID[enchId]
+        ?? enchantCatalog[enchId]
+        ?? `Weapon Enchant #${enchId}`;
+      recordItem('Weapon Buff', enchName, enchId);
+    }
+
+    for (const cast of p.consumableCasts) {
+      const canonical = classifyTopParserCast(cast.id, cast.name);
+      recordItem(canonical?.category ?? cast.category, canonical?.name ?? cast.name, cast.id);
+    }
+
+    for (const c of seenCats) catHits[c] += 1;
+  }
+
+  const categoryCoverage = {} as Record<TopConsumableCategory, { count: number; pct: number }>;
+  for (const c of CATEGORY_ORDER) {
+    categoryCoverage[c] = {
+      count: catHits[c],
+      pct: n > 0 ? round1((catHits[c] / n) * 100) : 0,
+    };
+  }
+
+  // Zero filtering: include EVERY consumable observed (even 1-off items) for full BiS visibility
+  const itemsByCategory: Partial<Record<TopConsumableCategory, TopConsumableItemEntry[]>> = {};
+  for (const c of CATEGORY_ORDER) {
+    const list = [...itemCounts.values()]
+      .filter(e => e.category === c)
+      .map(e => ({
+        name: e.name,
+        abilityIds: [...e.abilityIds].sort((a, b) => a - b),
+        count: e.count,
+        pct: n > 0 ? round1((e.count / n) * 100) : 0,
+        vsWowheadTier: matchWowheadTier(specDef, c, e.name, wowheadLookup, standards),
+      }))
+      .sort((a, b) => (b.pct - a.pct) || (b.count - a.count) || compareAscii(a.name, b.name));
+    if (list.length > 0) itemsByCategory[c] = list;
+  }
+
+  return { categoryCoverage, itemsByCategory };
+}
+
+/**
+ * Pure, deterministic multi-encounter aggregator (schemaVersion `2.0.0`).
+ *
+ * Produces per-spec aggregate usage across all sampled encounters AND per-encounter
+ * breakdown in `spec.byEncounter[String(encounterId)]`, preserving ALL observed
+ * consumables (no minimum usage filter) so downstream sheets & policy tools see
+ * the complete empirical BiS landscape.
+ */
+export function aggregateMultiEncounterTopConsumables(params: {
+  bundles: readonly EncounterDataBundle[];
+  sharedEnchantCatalog?: Readonly<Record<number, string>>;
+  wowheadRef?: WowheadReferenceFile | null;
+  wowheadReferenceSource?: string;
+  standards?: ForeverStandards;
+  generatedAt?: string;
+}): TopConsumablesDataset {
+  const {
+    bundles,
+    sharedEnchantCatalog = {},
+    wowheadRef = null,
+    wowheadReferenceSource = wowheadRef ? 'wowhead-forever (T21)' : 'forever-standards.json',
+    standards = loadForeverStandards(),
+    generatedAt = new Date().toISOString(),
+  } = params;
+
+  const wowheadLookup = buildWowheadLookup(wowheadRef);
+
+  // Merge enchant catalogs across all bundles + shared catalog
+  const mergedEnchants: Record<number, string> = { ...sharedEnchantCatalog };
+  const aggCost: TopConsumablesCostLedger = {
+    rankingsQueries: 0,
+    reportFightQueries: 0,
+    enchantBatchQueries: 0,
+    appPointsSpent: 0,
+    dbPointsSpent: 0,
+    rateLimitAfter: null,
+  };
+
+  for (const b of bundles) {
+    if (b.checkpoint?.enchantCatalog) {
+      for (const [idStr, name] of Object.entries(b.checkpoint.enchantCatalog)) {
+        const id = Number(idStr);
+        if (Number.isFinite(id) && name) mergedEnchants[id] = name;
+      }
+    }
+    if (b.checkpoint?.costLedger) {
+      aggCost.rankingsQueries += b.checkpoint.costLedger.rankingsQueries;
+      aggCost.reportFightQueries += b.checkpoint.costLedger.reportFightQueries;
+      aggCost.enchantBatchQueries += b.checkpoint.costLedger.enchantBatchQueries;
+      aggCost.appPointsSpent = round1(aggCost.appPointsSpent + b.checkpoint.costLedger.appPointsSpent);
+      aggCost.dbPointsSpent = round1(aggCost.dbPointsSpent + b.checkpoint.costLedger.dbPointsSpent);
+      if (b.checkpoint.costLedger.rateLimitAfter) {
+        aggCost.rateLimitAfter = b.checkpoint.costLedger.rateLimitAfter;
+      }
+    }
+  }
+
+  // Track encounter-level totals
+  const encParsesSampled = new Map<number, number>();
+  const encRankingsAvailable = new Map<number, number>();
+  for (const b of bundles) {
+    encParsesSampled.set(b.encounter.id, 0);
+    encRankingsAvailable.set(b.encounter.id, 0);
+  }
+
+  const specsOut: SpecTopConsumables[] = [];
+  let totalParsesAvailable = 0;
+  let totalParsesSampled = 0;
+
+  for (const specDef of FOREVER_28_SPECS) {
+    const sKey = specKeyOf(specDef);
+    const aggPlayers: ExtractedPlayerConsumables[] = [];
+    const byEncounter: Record<string, EncounterSpecTopConsumables> = {};
+    const specEncounters: Array<{ id: number; name: string }> = [];
+    let specAvailable = 0;
+
+    for (const bundle of bundles) {
+      const { encounter, rankingsCache, checkpoint } = bundle;
+      const rankings = rankingsCache?.specs[sKey]?.rankings ?? [];
+      specAvailable += rankings.length;
+      encRankingsAvailable.set(
+        encounter.id,
+        (encRankingsAvailable.get(encounter.id) ?? 0) + rankings.length,
+      );
+
+      const encPlayers: ExtractedPlayerConsumables[] = [];
+      const seenPlayerFight = new Set<string>();
+
+      if (checkpoint) {
+        for (const r of rankings) {
+          if (!r.report?.code || !r.report?.fightID) continue;
+          const rfKey = `${r.report.code}:${r.report.fightID}`;
+          const rfData = checkpoint.reportFights[rfKey];
+          if (!rfData) continue;
+          const lowerName = r.name.trim().toLowerCase();
+          const dedup = `${rfKey}|${lowerName}`;
+          if (seenPlayerFight.has(dedup)) continue;
+
+          const player = rfData.players[lowerName]
+            ?? Object.values(rfData.players).find(p => p.name.toLowerCase().split('-')[0] === lowerName.split('-')[0]);
+          if (!player) continue;
+          seenPlayerFight.add(dedup);
+          encPlayers.push(player);
+          aggPlayers.push(player);
+        }
+      }
+
+      encParsesSampled.set(
+        encounter.id,
+        (encParsesSampled.get(encounter.id) ?? 0) + encPlayers.length,
+      );
+
+      if (rankings.length > 0 || encPlayers.length > 0) {
+        specEncounters.push({ id: encounter.id, name: encounter.name });
+        const encSummary = summarizePlayersForSpec(
+          specDef,
+          encPlayers,
+          mergedEnchants,
+          wowheadLookup,
+          standards,
+        );
+        byEncounter[String(encounter.id)] = {
+          encounterId: encounter.id,
+          encounterName: encounter.name,
+          encounterZone: encounter.zone,
+          parsesAvailable: rankings.length,
+          parsesSampled: encPlayers.length,
+          categoryCoverage: encSummary.categoryCoverage,
+          itemsByCategory: encSummary.itemsByCategory,
+        };
+      }
+    }
+
+    totalParsesAvailable += specAvailable;
+    totalParsesSampled += aggPlayers.length;
+
+    const aggSummary = summarizePlayersForSpec(
+      specDef,
+      aggPlayers,
+      mergedEnchants,
+      wowheadLookup,
+      standards,
+    );
+
+    specsOut.push({
+      className: specDef.className,
+      specName: specDef.specName,
+      wclSpecName: specDef.wclSpecName,
+      role: specDef.role,
+      metric: specDef.metric,
+      encounters: specEncounters,
+      parsesAvailable: specAvailable,
+      parsesSampled: aggPlayers.length,
+      categoryCoverage: aggSummary.categoryCoverage,
+      itemsByCategory: aggSummary.itemsByCategory,
+      byEncounter,
+    });
+  }
+
+  let uniqueReportFightsTotal = 0;
+  let uniqueReportFightsQueried = 0;
+  const encountersOut: DatasetEncounterSummary[] = bundles.map(b => {
+    const rfTotal = countUniqueRankingReportFights(b.rankingsCache);
+    const rfQueried = b.checkpoint ? Object.keys(b.checkpoint.reportFights).length : 0;
+    const sampled = encParsesSampled.get(b.encounter.id) ?? 0;
+    const avail = encRankingsAvailable.get(b.encounter.id) ?? 0;
+    uniqueReportFightsTotal += rfTotal;
+    uniqueReportFightsQueried += rfQueried;
+    const complete = Boolean(b.rankingsCache) && rfTotal > 0 && rfQueried >= rfTotal;
+    return {
+      id: b.encounter.id,
+      name: b.encounter.name,
+      zone: b.encounter.zone,
+      rankingsAvailable: avail,
+      parsesSampled: sampled,
+      uniqueReportFightsTotal: rfTotal,
+      uniqueReportFightsQueried: rfQueried,
+      complete,
+    };
+  });
+
+  const allComplete = encountersOut.length > 0 && encountersOut.every(e => e.complete);
+  const completionPct = uniqueReportFightsTotal > 0
+    ? round1(Math.min(100, (uniqueReportFightsQueried / uniqueReportFightsTotal) * 100))
+    : 0;
+
+  return {
+    schemaVersion: '2.0.0',
+    generatedAt,
+    instance: 'forever',
+    status: allComplete ? 'complete' : 'in-progress',
+    completionPct,
+    encounters: encountersOut,
+    totalSpecs: specsOut.length,
+    totalParsesAvailable,
+    totalParsesSampled,
+    uniqueReportFightsTotal,
+    uniqueReportFightsQueried,
+    wowheadReferenceSource,
+    costLedger: aggCost,
+    specs: specsOut,
+  };
+}
+
+/** Tiny upfront `rateLimitData` probe so hourly heartbeats exit cleanly without spending points if quota hasn't reset. */
+export async function probeWclRateLimit(wcl: WCLService): Promise<RateLimit | null> {
+  await wcl.executeQuery(`query TopConsumablesRateLimitProbe { ${RATE_LIMIT_FIELD} }`, {}, { useCache: false });
+  return wcl.getRateLimit();
+}
+
+export interface RunMultiEncounterExpansionOptions {
+  encounters?: readonly EncounterExpansionConfig[];
+  stateDir: string;
+  /** Output path for the aggregated `schemaVersion: '2.0.0'` dataset JSON. */
+  outputPath?: string;
+  /** Optional T21 Wowhead reference JSON path. */
+  wowheadRefPath?: string;
+  /** Target sampled parses per spec per encounter (default: 100 = ALL top-100 entries). */
+  targetPerSpec?: number;
+  /** Stop cleanly when WCL hourly app points reach this ceiling (default: 850 of 1000). */
+  appPointCeiling?: number;
+  /** Stop cleanly before rankings fetch if WCL hourly DB points reach this ceiling (default: 220 of 250). */
+  dbPointCeiling?: number;
+  /** Optional cap on new report-fights fetched in a single invocation (default: Infinity). */
+  maxNewReportFights?: number;
+  /** Delay between WCL report queries in ms (default: 100). */
+  delayMs?: number;
+  /** Save checkpoint every N fetched report-fights (default: 10). */
+  checkpointEvery?: number;
+  /** Optional legacy seed paths (e.g. T23 `/tmp/t23-rankings-3337.json`) copied into `stateDir` if absent. */
+  legacySeeds?: {
+    rankingsByEncounterId?: Record<number, string>;
+    checkpointsByEncounterId?: Record<number, string>;
+  };
+  /** Optional progress logger. */
+  log?: (msg: string) => void;
+}
+
+export interface MultiEncounterExpansionStageStatus {
+  encounterId: number;
+  encounterName: string;
+  encounterZone: string;
+  rankingsCached: boolean;
+  uniqueReportFightsTotal: number;
+  uniqueReportFightsQueried: number;
+  fetchedThisRun: number;
+  complete: boolean;
+}
+
+export interface MultiEncounterExpansionResult {
+  dataset: TopConsumablesDataset;
+  stoppedForQuota: boolean;
+  allComplete: boolean;
+  fetchedThisRun: number;
+  appPointsAfter: number | null;
+  dbPointsAfter: number | null;
+  resetInSeconds: number | null;
+  stages: MultiEncounterExpansionStageStatus[];
+}
+
+function maybeSeedFile(srcPath: string | undefined, dstPath: string, log: (m: string) => void): void {
+  if (!srcPath || fs.existsSync(dstPath) || !fs.existsSync(srcPath)) return;
+  fs.mkdirSync(path.dirname(dstPath), { recursive: true });
+  fs.copyFileSync(srcPath, dstPath);
+  log(`[top-consumables-expand] seeded ${path.basename(dstPath)} from ${srcPath}`);
+}
+
+/**
+ * Staged, resumable, quota-paced multi-encounter Top Consumables expander (T26 / #113).
+ *
+ * Processes encounters strictly in priority order (default: Bandalar 3337 -> Kathris 3346 -> Onyxia 251084).
+ * Finishes 100% of stage N before starting stage N+1; checkpoints atomically every batch; stops cleanly
+ * at `appPointCeiling` (default 850/1000) so an hourly heartbeat can resume with 0 wasted queries.
+ */
+export async function runMultiEncounterExpansion(
+  wcl: WCLService,
+  options: RunMultiEncounterExpansionOptions,
+): Promise<MultiEncounterExpansionResult> {
+  const {
+    encounters = DEFAULT_EXPANSION_ENCOUNTERS,
+    stateDir,
+    outputPath,
+    wowheadRefPath,
+    targetPerSpec = 100,
+    appPointCeiling = 850,
+    dbPointCeiling = 220,
+    maxNewReportFights = Infinity,
+    delayMs = 100,
+    checkpointEvery = 10,
+    legacySeeds,
+    log = (m) => console.log(m),
+  } = options;
+
+  fs.mkdirSync(stateDir, { recursive: true });
+
+  // Seed legacy T23 cache/checkpoint files if present and not yet migrated into stateDir
+  for (const enc of encounters) {
+    const rPath = path.join(stateDir, `top-consumables-rankings-${enc.id}.json`);
+    const cPath = path.join(stateDir, `top-consumables-checkpoint-${enc.id}.json`);
+    maybeSeedFile(legacySeeds?.rankingsByEncounterId?.[enc.id], rPath, log);
+    maybeSeedFile(legacySeeds?.checkpointsByEncounterId?.[enc.id], cPath, log);
+  }
+
+  // Shared enchant catalog across encounters to avoid re-querying known weapon enchants
+  const sharedEnchantPath = path.join(stateDir, 'enchant-catalog.json');
+  const sharedEnchants: Record<number, string> = fs.existsSync(sharedEnchantPath)
+    ? JSON.parse(fs.readFileSync(sharedEnchantPath, 'utf8')) as Record<number, string>
+    : {};
+
+  // Upfront rate-limit probe (prevents overspending if hourly window has not yet reset)
+  let stoppedForQuota = false;
+  let fetchedThisRunTotal = 0;
+  let remainingBudgetReports = maxNewReportFights;
+
+  let rl = await probeWclRateLimit(wcl);
+  if (rl) {
+    log(
+      `[top-consumables-expand] starting quota: app ${rl.pointsSpent}/${rl.limit} (ceiling ${appPointCeiling}, resetIn ${rl.resetIn}s), ` +
+      `DB ${rl.databasePointsSpent ?? 0}/${rl.databaseLimit ?? 250} (ceiling ${dbPointCeiling})`,
+    );
+    if (rl.pointsSpent >= appPointCeiling) {
+      stoppedForQuota = true;
+      log(`[top-consumables-expand] hourly app quota already >= ${appPointCeiling}; skipping fetches and rebuilding aggregate.`);
+    }
+  }
+
+  const bundles: EncounterDataBundle[] = [];
+  const stageStatuses: MultiEncounterExpansionStageStatus[] = [];
+
+  for (const enc of encounters) {
+    const rankingsPath = path.join(stateDir, `top-consumables-rankings-${enc.id}.json`);
+    const checkpointPath = path.join(stateDir, `top-consumables-checkpoint-${enc.id}.json`);
+
+    let rankingsCache: SpecRankingsCache | null = fs.existsSync(rankingsPath)
+      ? JSON.parse(fs.readFileSync(rankingsPath, 'utf8')) as SpecRankingsCache
+      : null;
+
+    let checkpoint: TopConsumablesCheckpoint | null = fs.existsSync(checkpointPath)
+      ? JSON.parse(fs.readFileSync(checkpointPath, 'utf8')) as TopConsumablesCheckpoint
+      : null;
+
+    // Seed shared enchants from existing checkpoint
+    if (checkpoint?.enchantCatalog) {
+      for (const [idStr, name] of Object.entries(checkpoint.enchantCatalog)) {
+        const id = Number(idStr);
+        if (Number.isFinite(id) && name) sharedEnchants[id] = name;
+      }
+    }
+
+    let fetchedThisStage = 0;
+
+    // Only fetch for this stage if previous stages completed AND we have quota & report budget
+    const previousIncomplete = stageStatuses.some(s => !s.complete);
+    if (!previousIncomplete && !stoppedForQuota && remainingBudgetReports > 0) {
+      // Check DB quota before fetching rankings (costs 28 DB points for 28 specs)
+      rl = wcl.getRateLimit();
+      if (!rankingsCache) {
+        const dbSpent = rl?.databasePointsSpent ?? 0;
+        const appSpent = rl?.pointsSpent ?? 0;
+        if (appSpent + 30 > appPointCeiling || dbSpent + 28 > dbPointCeiling) {
+          stoppedForQuota = true;
+          log(
+            `[top-consumables-expand] stage ${enc.id} (${enc.name}): deferring rankings fetch for quota ` +
+            `(app ${appSpent}/${appPointCeiling}, DB ${dbSpent}/${dbPointCeiling}).`,
+          );
+        }
+      }
+
+      if (!stoppedForQuota) {
+        const runRes = await runTopConsumablesAnalysis(wcl, {
+          encounterId: enc.id,
+          encounterName: enc.name,
+          encounterZone: enc.zone,
+          stateDir,
+          rankingsPath,
+          wowheadRefPath,
+          targetPerSpec,
+          maxNewReportFights: remainingBudgetReports,
+          appPointCeiling,
+          delayMs,
+          checkpointEvery,
+          log,
+        });
+
+        const beforeCount = checkpoint ? Object.keys(checkpoint.reportFights).length : 0;
+        rankingsCache = fs.existsSync(rankingsPath)
+          ? JSON.parse(fs.readFileSync(rankingsPath, 'utf8')) as SpecRankingsCache
+          : null;
+        checkpoint = fs.existsSync(checkpointPath)
+          ? JSON.parse(fs.readFileSync(checkpointPath, 'utf8')) as TopConsumablesCheckpoint
+          : null;
+
+        const afterCount = checkpoint ? Object.keys(checkpoint.reportFights).length : 0;
+        fetchedThisStage = Math.max(0, afterCount - beforeCount);
+        fetchedThisRunTotal += fetchedThisStage;
+        if (Number.isFinite(remainingBudgetReports)) {
+          remainingBudgetReports = Math.max(0, remainingBudgetReports - fetchedThisStage);
+        }
+
+        if (checkpoint?.enchantCatalog) {
+          for (const [idStr, name] of Object.entries(checkpoint.enchantCatalog)) {
+            const id = Number(idStr);
+            if (Number.isFinite(id) && name) sharedEnchants[id] = name;
+          }
+          writeJsonAtomic(sharedEnchantPath, sharedEnchants);
+        }
+
+        if (runRes.stoppedForQuota) {
+          stoppedForQuota = true;
+        }
+      }
+    }
+
+    const rfTotal = countUniqueRankingReportFights(rankingsCache);
+    const rfQueried = checkpoint ? Object.keys(checkpoint.reportFights).length : 0;
+    const complete = Boolean(rankingsCache) && rfTotal > 0 && rfQueried >= rfTotal;
+
+    bundles.push({ encounter: enc, rankingsCache, checkpoint });
+    stageStatuses.push({
+      encounterId: enc.id,
+      encounterName: enc.name,
+      encounterZone: enc.zone,
+      rankingsCached: Boolean(rankingsCache),
+      uniqueReportFightsTotal: rfTotal,
+      uniqueReportFightsQueried: rfQueried,
+      fetchedThisRun: fetchedThisStage,
+      complete,
+    });
+  }
+
+  let wowheadRef: WowheadReferenceFile | null = null;
+  if (wowheadRefPath && fs.existsSync(wowheadRefPath)) {
+    wowheadRef = JSON.parse(fs.readFileSync(wowheadRefPath, 'utf8')) as WowheadReferenceFile;
+  }
+
+  const dataset = aggregateMultiEncounterTopConsumables({
+    bundles,
+    sharedEnchantCatalog: sharedEnchants,
+    wowheadRef,
+    wowheadReferenceSource: wowheadRef ? `wowhead-forever (${wowheadRef.generatedAt ?? 'T21'})` : 'forever-standards.json',
+  });
+
+  if (outputPath) {
+    writeJsonAtomic(outputPath, dataset);
+    log(
+      `[top-consumables-expand] wrote ${outputPath} (v${dataset.schemaVersion}, ` +
+      `${dataset.totalParsesSampled}/${dataset.totalParsesAvailable ?? '?'} parses, ` +
+      `${dataset.uniqueReportFightsQueried}/${dataset.uniqueReportFightsTotal ?? '?'} RFs, ` +
+      `${dataset.completionPct ?? 0}% complete)`,
+    );
+  }
+
+  const finalRl = wcl.getRateLimit();
+  return {
+    dataset,
+    stoppedForQuota,
+    allComplete: dataset.status === 'complete',
+    fetchedThisRun: fetchedThisRunTotal,
+    appPointsAfter: finalRl?.pointsSpent ?? null,
+    dbPointsAfter: finalRl?.databasePointsSpent ?? null,
+    resetInSeconds: finalRl?.resetIn ?? null,
+    stages: stageStatuses,
+  };
 }

@@ -56,7 +56,10 @@ test('T23: committed src/data/forever-top-consumables.json covers all 28 specs w
   assert.ok(fs.existsSync(filePath), 'forever-top-consumables.json must exist in src/data');
 
   const dataset = JSON.parse(fs.readFileSync(filePath, 'utf8')) as TopConsumablesDataset;
-  assert.equal(dataset.schemaVersion, '1.0.0');
+  assert.ok(
+    dataset.schemaVersion === '1.0.0' || dataset.schemaVersion === '2.0.0',
+    `unexpected schemaVersion: ${dataset.schemaVersion}`,
+  );
   assert.equal(dataset.instance, 'forever');
   assert.equal(dataset.totalSpecs, 28);
   assert.equal(dataset.specs.length, 28);
