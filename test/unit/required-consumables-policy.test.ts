@@ -10,6 +10,7 @@ import {
   buildRequiredConsumablesFormatRequests,
   cleanBestFoodName,
   deriveRequiredConsumablesPolicy,
+  mergeExistingRequiredTabEdits,
   publishRequiredConsumablesPolicy,
   renderRequiredConsumablesSheetRows,
   resolvePolicyForSpec,
@@ -91,6 +92,12 @@ function makeFixtureRows(): string[][] {
     ['Rogue', 'All', 'DPS', 'Resource Recovery', 'Energy', 'Thistle Tea', 'Primary', 'Shared 2m CD', 'Required'],
     ['Rogue', 'Subtlety', 'DPS', 'Food', 'Food', 'Extra Non-Required Food', 'Primary', 'Limit: 1 total', 'Nice to Have'],
     ['Rogue', 'Subtlety', 'DPS', 'Elixirs / Juju', 'Agility', 'Subtlety Ignored Elixir', 'Primary', 'Limit: 1 per buff type', 'Required'],
+    // Warlock All: Major Spellstone stacks with Wizard Oil -> mode 'all', rendered "Major Spellstone + Wizard Oil"
+    ['Warlock', 'All', 'DPS', 'Flasks', 'Spell Power', 'Flask of Supreme Power', 'Primary', 'Limit: 1 total', 'Required'],
+    ['Warlock', 'All', 'DPS', 'Elixirs / Juju', 'Shadow Power', 'Elixir of Shadow Power', 'Primary', 'Limit: 1 per buff type', 'Required'],
+    ['Warlock', 'All', 'DPS', 'Weapon Buffs', 'Spell Power / Warlock Stones', 'Major Spellstone', 'Primary', 'Limit: 1 per weapon', 'Required'],
+    ['Warlock', 'All', 'DPS', 'Weapon Buffs', 'Spell Power / Warlock Stones', 'Wizard Oil', 'Primary', 'Limit: 1 per weapon', 'Required'],
+    ['Warlock', 'All', 'DPS', 'Food', 'Spell Power', 'Baked Salmon/Any food', 'Primary', 'Limit: 1 total', 'Required'],
     // Warrior Arms/Fury: Rule 4B drops Dense Weightstone -> Elemental Sharpening Stone alone
     ['Warrior', 'Arms/Fury', 'DPS', 'Elixirs / Juju', 'Agility', 'Elixir of the Mongoose/Any 2%', 'Primary', 'Limit: 1 per buff type', 'Required'],
     ['Warrior', 'Arms/Fury', 'DPS', 'Weapon Buffs', 'Damage/Threat', 'Elemental Sharpening Stone', 'Primary', 'Limit: 1 per weapon', 'Required'],
@@ -108,7 +115,7 @@ test('T25: deriveRequiredConsumablesPolicy enforces DPS potion drop, Required Re
     workbookTitle: 'Test Workbook',
   });
 
-  // 10 specs in fixture (Rogue Subtlety ignored; Druid Feral split into 2)
+  // 11 specs in fixture (Rogue Subtlety ignored; Druid Feral split into 2)
   assert.deepEqual(Object.keys(policy.specs), [
     'Druid/Balance',
     'Druid/Feral DPS',
@@ -118,10 +125,11 @@ test('T25: deriveRequiredConsumablesPolicy enforces DPS potion drop, Required Re
     'Paladin/Retribution',
     'Priest/Holy/Discipline',
     'Rogue/All',
+    'Warlock/All',
     'Warrior/Arms/Fury',
     'Warrior/Protection',
   ]);
-  assert.equal(policy.policySpecCount, 10);
+  assert.equal(policy.policySpecCount, 11);
 
   // Rule 2 & 4: Druid Balance drops DPS potion, picks first Primary food (over earlier Alternative), strips qualifier -> "<Best> / Any Relevant", preserves full list in JSON
   const bal = policy.specs['Druid/Balance'];
@@ -191,6 +199,11 @@ test('T25: deriveRequiredConsumablesPolicy enforces DPS potion drop, Required Re
   ]);
   assert.deepEqual(rogue.resourceRecovery, ['Thistle Tea']);
 
+  // Warlock: Major Spellstone + Wizard Oil stack (mode 'all')
+  const warlock = policy.specs['Warlock/All'];
+  assert.equal(warlock.weaponBuff?.mode, 'all');
+  assert.deepEqual(warlock.weaponBuff?.items, ['Major Spellstone', 'Wizard Oil']);
+
   // Rule 4B: Warrior Arms/Fury and Protection both use Elemental Sharpening Stone alone (Dense Weightstone dropped)
   const warrDps = policy.specs['Warrior/Arms/Fury'];
   assert.equal(warrDps.weaponBuff?.mode, 'all');
@@ -204,10 +217,13 @@ test('T25: deriveRequiredConsumablesPolicy enforces DPS potion drop, Required Re
   const layout = renderRequiredConsumablesSheetRows(policy);
   assert.deepEqual(layout.rows[0], [...REQUIRED_CONSUMABLES_HEADER]);
   assert.equal(layout.rows[0].length, 10);
-  assert.equal(layout.dataRowCount, 10);
+  assert.equal(layout.dataRowCount, 11);
 
   const rogueRow = layout.rows.find(r => r[0] === 'Rogue' && r[1] === 'All');
-  assert.equal(rogueRow?.[5], 'Deadly Poison IV; Instant Poison VI; Elemental Sharpening Stone');
+  assert.equal(rogueRow?.[5], 'Deadly Poison IV + Instant Poison VI + Elemental Sharpening Stone');
+
+  const warlockRow = layout.rows.find(r => r[0] === 'Warlock' && r[1] === 'All');
+  assert.equal(warlockRow?.[5], 'Major Spellstone + Wizard Oil');
   assert.equal(rogueRow?.[8], 'Thistle Tea');
 
   const priestRow = layout.rows.find(r => r[0] === 'Priest' && r[1] === 'Holy/Discipline');
@@ -273,8 +289,8 @@ test('T25: committed src/data/forever-consumables-policy.json covers all 18 poli
 
   assert.equal(policy.schemaVersion, '1.0.0');
   assert.equal(policy.sourceTab, SOURCE_CONSUMABLES_TAB);
-  assert.equal(policy.policySpecCount, 18);
-  assert.equal(Object.keys(policy.specs).length, 18);
+  assert.equal(policy.policySpecCount, 19);
+  assert.equal(Object.keys(policy.specs).length, 19);
 
   // Every single one of the 28 canonical specs in forever-standards.json maps to an existing policy row
   const standardKeys = Object.keys(standards.specs);
@@ -285,9 +301,10 @@ test('T25: committed src/data/forever-consumables-policy.json covers all 18 poli
     assert.ok(policy.specs[mapped], `aliasMap["${stdKey}"] -> "${mapped}" missing in policy.specs`);
   }
 
-  // Spot-check WCL resolver across merged specs & Feral split
-  assert.equal(resolvePolicyForSpec(policy, { className: 'Hunter', specName: 'Marksmanship' })?.policyKey, 'Hunter/All');
-  assert.equal(resolvePolicyForSpec(policy, { className: 'Hunter', specName: 'Beast Mastery' })?.policyKey, 'Hunter/All');
+  // Spot-check WCL resolver across merged specs, Hunter split, & Feral/Guardian split
+  assert.equal(resolvePolicyForSpec(policy, { className: 'Hunter', specName: 'Marksmanship' })?.policyKey, 'Hunter/MM/Beast Master');
+  assert.equal(resolvePolicyForSpec(policy, { className: 'Hunter', specName: 'Beast Mastery' })?.policyKey, 'Hunter/MM/Beast Master');
+  assert.equal(resolvePolicyForSpec(policy, { className: 'Hunter', specName: 'Survival' })?.policyKey, 'Hunter/Survival');
   assert.equal(resolvePolicyForSpec(policy, { className: 'Mage', specName: 'Fire' })?.policyKey, 'Mage/All');
   assert.equal(resolvePolicyForSpec(policy, { className: 'Warlock', specName: 'Destruction' })?.policyKey, 'Warlock/All');
   assert.equal(resolvePolicyForSpec(policy, { className: 'Priest', specName: 'Discipline' })?.policyKey, 'Priest/Holy/Discipline');
@@ -295,16 +312,22 @@ test('T25: committed src/data/forever-consumables-policy.json covers all 18 poli
   assert.equal(resolvePolicyForSpec(policy, { className: 'Rogue', specName: 'Subtlety' })?.policyKey, 'Rogue/All');
   assert.equal(resolvePolicyForSpec(policy, { className: 'Druid', specName: 'Feral', role: 'DPS' })?.policyKey, 'Druid/Feral DPS');
   assert.equal(resolvePolicyForSpec(policy, { className: 'Druid', specName: 'Feral', role: 'Tank' })?.policyKey, 'Druid/Feral Tank');
+  assert.equal(resolvePolicyForSpec(policy, { className: 'Druid', specName: 'Guardian', role: 'Tank' })?.policyKey, 'Druid/Feral Tank');
 
-  // Verify zero TBD items remain and Hunter + all 4 healers + Feral DPS / Rogue Resource Recovery populated
+  // Verify zero TBD items remain and Hunter split + all 4 healers + Feral DPS / Rogue Resource Recovery populated
   assert.deepEqual(policy.tbdItems, []);
-  const hunter = policy.specs['Hunter/All'];
-  assert.equal(hunter.flask, null);
-  assert.equal(hunter.flaskStatus, undefined);
-  assert.deepEqual(hunter.potions, ['Major Mana Potion', 'Superior/Greater Mana Potion']);
-  assert.deepEqual(hunter.resourceRecovery, ['Dark Rune/Demonic Rune']);
-  assert.equal(hunter.ammo?.mode, 'pick_one');
-  assert.deepEqual(hunter.ammo?.items, ['Thorium Headed Arrow', 'Thorium Shells']);
+  const hunterRanged = policy.specs['Hunter/MM/Beast Master'];
+  assert.equal(hunterRanged.flask, null);
+  assert.equal(hunterRanged.flaskStatus, undefined);
+  assert.deepEqual(hunterRanged.potions, ['Major Mana Potion', 'Superior/Greater Mana Potion']);
+  assert.deepEqual(hunterRanged.resourceRecovery, ['Dark Rune/Demonic Rune']);
+  assert.equal(hunterRanged.ammo?.mode, 'pick_one');
+  assert.deepEqual(hunterRanged.ammo?.items, ['Thorium Headed Arrow', 'Thorium Shells']);
+
+  const hunterSurv = policy.specs['Hunter/Survival'];
+  assert.deepEqual(hunterSurv.weaponBuff?.items, ['Elemental Sharpening Stone']);
+  assert.deepEqual(hunterSurv.potions, ['Major Mana Potion', 'Superior/Greater Mana Potion']);
+  assert.deepEqual(hunterSurv.resourceRecovery, ['Dark Rune/Demonic Rune']);
 
   for (const healerKey of ['Druid/Restoration', 'Paladin/Holy', 'Priest/Holy/Discipline', 'Shaman/Restoration']) {
     assert.deepEqual(
@@ -321,16 +344,20 @@ test('T25: committed src/data/forever-consumables-policy.json covers all 18 poli
   assert.deepEqual(policy.specs['Druid/Feral DPS'].resourceRecovery, ['Thistle Tea']);
   assert.deepEqual(policy.specs['Rogue/All'].resourceRecovery, ['Thistle Tea']);
 
-  // Verify zero non-Hunter DPS potions and consistent "<Best> / Any Relevant" food formatting across all 18 specs
+  // Verify zero non-Hunter DPS potions and consistent "<Best> / Any Relevant" food formatting across all specs
   for (const sp of Object.values(policy.specs)) {
     assert.ok(sp.foodBest && sp.foodBest.length > 0, `${sp.policyKey} must have foodBest`);
     assert.equal(sp.foodDisplay, `${sp.foodBest} / Any Relevant`, `${sp.policyKey} foodDisplay must be "<Best> / Any Relevant"`);
     assert.equal(/\(Relevant food\)|\/Any food/i.test(sp.foodBest), false, `${sp.policyKey} foodBest must strip qualifiers`);
-    if (sp.policyKey === 'Hunter/All') continue;
+    if (sp.class === 'Hunter') continue;
     if (sp.role === 'DPS') {
       assert.deepEqual(sp.potions, [], `${sp.policyKey} (DPS) must have 0 required potions`);
     }
   }
+
+  // Verify Warlock stacks Major Spellstone + Wizard Oil (mode 'all')
+  assert.equal(policy.specs['Warlock/All'].weaponBuff?.mode, 'all');
+  assert.deepEqual(policy.specs['Warlock/All'].weaponBuff?.items, ['Major Spellstone', 'Wizard Oil']);
 
   // Verify Prot Paladin Elixir of the Phalanx deduplicated
   const protPal = policy.specs['Paladin/Protection'];
@@ -349,6 +376,28 @@ test('T25: committed src/data/forever-consumables-policy.json covers all 18 poli
   assert.deepEqual(policy.specs['Warrior/Arms/Fury'].weaponBuff?.items, ['Elemental Sharpening Stone']);
   assert.equal(policy.specs['Warrior/Protection'].weaponBuff?.mode, 'all');
   assert.deepEqual(policy.specs['Warrior/Protection'].weaponBuff?.items, ['Elemental Sharpening Stone']);
+});
+
+test('T25: mergeExistingRequiredTabEdits preserves manual Hunter split and Warrior elixirs without losing newly derived Warlock Wizard Oil', () => {
+  const derived = deriveRequiredConsumablesPolicy(makeFixtureRows(), {
+    policyVersion: '2026-12-23',
+    generatedAt: '2026-12-23T04:00:00.000Z',
+  });
+  const merged = mergeExistingRequiredTabEdits(derived, [
+    [...REQUIRED_CONSUMABLES_HEADER],
+    ['Hunter', 'MM/Beast Master', 'DPS', '—', 'Elixir of the Mongoose', 'Lesser Mana Oil', 'Flank au Poivre / Any Relevant', 'Major Mana Potion; Superior/Greater Mana Potion', 'Dark Rune/Demonic Rune', 'Ammo — one of: Thorium Headed Arrow / Thorium Shells'],
+    ['Hunter', 'Survival', 'DPS', '—', 'Elixir of the Mongoose\nElixir of Greater Strength', 'Elemental Sharpening Stone', 'Flank au Poivre / Any Relevant', 'Major Mana Potion; Superior/Greater Mana Potion', 'Dark Rune/Demonic Rune', 'Ammo — one of: Thorium Headed Arrow / Thorium Shells'],
+    ['Warrior', 'Arms/Fury', 'DPS', '—', 'Elixir of the Mongoose/Any 2%\nElixir of Greater Strength', 'Elemental Sharpening Stone', 'Bear Bruscitti / Any Relevant', '—', '—', '—'],
+  ]);
+
+  assert.equal('Hunter/All' in merged.specs, false);
+  assert.ok(merged.specs['Hunter/MM/Beast Master']);
+  assert.ok(merged.specs['Hunter/Survival']);
+  assert.deepEqual(merged.specs['Hunter/Survival'].weaponBuff?.items, ['Elemental Sharpening Stone']);
+  assert.equal(merged.aliasMap['hunter:marksmanship'], 'Hunter/MM/Beast Master');
+  assert.equal(merged.aliasMap['hunter:survival'], 'Hunter/Survival');
+  assert.ok(merged.specs['Warrior/Arms/Fury'].elixirs.some(e => e.item === 'Elixir of Greater Strength'));
+  assert.deepEqual(merged.specs['Warlock/All'].weaponBuff?.items, ['Major Spellstone', 'Wizard Oil']);
 });
 
 test('T25: publishRequiredConsumablesPolicy creates tab, applies idempotent dark-mode styling, and writes JSON without touching other tabs', async (t) => {
@@ -437,14 +486,14 @@ test('T25: publishRequiredConsumablesPolicy creates tab, applies idempotent dark
 
   assert.equal(res1.ok, true);
   assert.equal(res1.createdTab, true);
-  assert.equal(res1.policySpecCount, 10);
+  assert.equal(res1.policySpecCount, 11);
   assert.equal(res1.formatted, true);
   assert.ok(fs.existsSync(jsonOut));
 
   // Verify dark-mode formatting, wrapStrategy=WRAP on Elixirs, autoResizeDimensions on data rows, frozen header & BasicFilter
   const fmt1 = batches[1];
   assert.ok(fmt1.some(r => r.updateSheetProperties?.properties?.gridProperties?.frozenRowCount === 1));
-  assert.ok(fmt1.some(r => r.setBasicFilter?.filter?.range?.endRowIndex === 11));
+  assert.ok(fmt1.some(r => r.setBasicFilter?.filter?.range?.endRowIndex === 12));
   assert.ok(fmt1.some(r => JSON.stringify(r.repeatCell?.cell?.userEnteredFormat?.backgroundColor) === JSON.stringify(DARK_THEME.bgBase)));
   assert.ok(fmt1.some(r =>
     r.repeatCell?.range?.startColumnIndex === 4
@@ -454,7 +503,7 @@ test('T25: publishRequiredConsumablesPolicy creates tab, applies idempotent dark
   assert.ok(fmt1.some(r =>
     r.autoResizeDimensions?.dimensions?.dimension === 'ROWS'
     && r.autoResizeDimensions?.dimensions?.startIndex === 1
-    && r.autoResizeDimensions?.dimensions?.endIndex === 11,
+    && r.autoResizeDimensions?.dimensions?.endIndex === 12,
   ));
 
   // Second run on existing tab must be 100% idempotent
