@@ -22,6 +22,8 @@ export const ARTIFACTS = {
   improvementReport: 'improvement-report.json',
   rosterCsv: 'roster.csv',
   fixListCsv: 'fix-list.csv',
+  policyComplianceReport: 'policy-compliance.json',
+  policyDiscrepanciesCsv: 'policy-discrepancies.csv',
 } as const;
 
 export class StateError extends Error {

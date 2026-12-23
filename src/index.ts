@@ -32,6 +32,11 @@ import {
   writeDryRunArtifacts,
 } from './performance/review-sheet-writer.ts';
 import type { DryRunFormat } from './performance/review-sheet-writer.ts';
+import {
+  PolicyDiscrepanciesSheetWriter,
+  evaluatePolicyCompliance,
+  writePolicyComplianceDryRunArtifacts,
+} from './performance/policy-compliance.ts';
 import { ARTIFACTS, artifactPath } from './state.ts';
 
 // ---------------------------------------------------------------------------
@@ -455,6 +460,72 @@ const handlers: Handlers = {
         console.warn('[improve] Google Sheets push failed — local JSON/CSV artifacts remain available above.');
       }
     } catch (e) { console.error('improve failed:', errMsg(e)); process.exitCode = 1; }
+  },
+  policyCheck: async (opts: CliOptions) => {
+    try {
+      const dir = resolveState(opts.state);
+      const filter: { raidNight?: string; reportCode?: string } = {};
+      if (opts.night) {
+        filter.raidNight = String(opts.night).trim();
+      } else if (opts.report) {
+        const raw = String(opts.report).trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) filter.raidNight = raw;
+        else filter.reportCode = raw;
+      }
+
+      const snapshots = readLatestSnapshots(dir, filter);
+      if (snapshots.length === 0) {
+        const scope = filter.raidNight
+          ? `night ${filter.raidNight}`
+          : filter.reportCode
+            ? `report ${filter.reportCode}`
+            : dir;
+        throw new Error(`no snapshots found for ${scope} — run extraction first`);
+      }
+
+      const eligibility = buildEligibilityFromState(dir, {
+        excludeIneligible: !opts.includePugs,
+      });
+
+      const report = evaluatePolicyCompliance(snapshots, { eligibility });
+
+      const format = (opts.format ?? 'both') as DryRunFormat;
+      const preview = writePolicyComplianceDryRunArtifacts(dir, report, format);
+
+      console.log(
+        `Policy compliance [policy v${report.policyVersion}, nights: ${report.raidNights.join(', ')}]: ` +
+        `${report.raiderNightsEvaluated} raider-night(s), ${report.snapshotCount} snapshot(s) -> ` +
+        `${report.counts.hard} HARD, ${report.counts.soft} SOFT, ${report.counts.ok} clean, ` +
+        `${report.counts.notObservedItems} not-observed item(s), ${report.counts.skippedUndetectable} undetectable skipped.`,
+      );
+      if (preview.jsonPath) console.log(`  -> ${preview.jsonPath}`);
+      if (preview.csvPath) console.log(`  -> ${preview.csvPath}`);
+
+      if (report.notObservedItems.length > 0) {
+        console.log(
+          `[policy-check] Not observed in guild logs or top-100 Forever (verify availability): ` +
+          report.notObservedItems.map(i => i.requirement).join(', '),
+        );
+      }
+
+      if (opts.dryRun) {
+        if (format === 'json') {
+          console.log(JSON.stringify(report, null, 2));
+        } else {
+          console.log('\n--- Policy Discrepancies (CSV) ---');
+          console.log(preview.discrepanciesCsv.trimEnd());
+        }
+        return;
+      }
+
+      const writer = new PolicyDiscrepanciesSheetWriter({
+        tabTitle: opts.tab,
+      });
+      const pushRes = await writer.push(report);
+      if (!pushRes.ok && !pushRes.skipped) {
+        console.warn('[policy-check] Google Sheets push failed — local JSON/CSV artifacts remain available above.');
+      }
+    } catch (e) { console.error('policy-check failed:', errMsg(e)); process.exitCode = 1; }
   },
 };
 

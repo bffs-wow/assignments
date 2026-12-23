@@ -31,6 +31,7 @@ export interface Handlers {
   raidersList: (opts: CliOptions) => void | Promise<void>;
   raidersAdd: (opts: CliOptions) => void | Promise<void>;
   improve: (opts: CliOptions) => void | Promise<void>;
+  policyCheck?: (opts: CliOptions) => void | Promise<void>;
 }
 
 // Strict integer coercion: rejects "1.5" and "abc" outright instead of letting
@@ -207,6 +208,23 @@ export function createProgram(handlers: Handlers): Command {
     .option('--fix-list-tab <name>', 'Target Google Sheet tab for the per-raider fix list', 'Fix list')
     .addOption(stateOption())
     .action((opts) => handlers.improve(opts));
+
+  program
+    .command('policy-check')
+    .description('Evaluate raid snapshots against the official Required Consumables policy and publish the Policy Discrepancies tab (or --dry-run JSON/CSV)')
+    .option('-r, --report <code|night>', 'Filter snapshots by WCL report code or raid night (YYYY-MM-DD)')
+    .option('-n, --night <YYYY-MM-DD>', 'Explicit raid night filter (YYYY-MM-DD); omit to analyze all snapshot nights')
+    .option('--include-pugs', 'Include non-guild personal-log-only participants (excluded by default)')
+    .option('--dry-run', 'Skip Google Sheets write and output local JSON/CSV preview')
+    .addOption(new Option('--format <fmt>', 'Preview format for --dry-run (json | csv | both)').choices(['json', 'csv', 'both']).default('both'))
+    .option('--tab <name>', 'Target Google Sheet tab for policy discrepancies', 'Policy Discrepancies')
+    .addOption(stateOption())
+    .action((opts) => {
+      if (!handlers.policyCheck) {
+        throw new Error('policy-check handler not wired');
+      }
+      return handlers.policyCheck(opts);
+    });
 
   return program;
 }
