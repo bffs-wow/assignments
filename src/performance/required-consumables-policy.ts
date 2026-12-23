@@ -42,7 +42,7 @@ export const DERIVATION_RULES_SUMMARY: readonly string[] = [
   'Resource Recovery rows marked Required are included (normalized into the Resource Recovery column: Dark Rune/Demonic Rune for healers & Hunters; Thistle Tea for Feral DPS & Rogues; non-required rows stay excluded).',
   'Food (pick 1) picks the single best Required food per spec (first Required row preferring Tier=Primary, stripping qualifiers like "(Relevant food)" / "/Any food") and formats consistently as "<Best> / Any Relevant" (full food list retained in JSON metadata).',
   'Duplicate items within a spec+section are deduplicated while retaining the union of their types/notes.',
-  'Mutually exclusive 1-slot picks (Hunter Ammo, Ret Paladin weapon oils, Feral Tank stones, Food) are grouped as "one of: a / b"; distinct buff-type Elixirs and Rogue dual-wield Poisons + Elemental Sharpening Stone stay additive ("; ").',
+  'Mutually exclusive 1-slot picks (Hunter Ammo, Ret Paladin weapon oils, Feral Tank stones, Food) are grouped as "one of: a / b"; additive Weapon Buff stacks (Warlock Major Spellstone + Wizard Oil; Rogue Poisons + Elemental Sharpening Stone) join with " + "; distinct buff-type Elixirs render one per line.',
   'Rule 4B (Elemental Sharpening Stone): if Elemental Sharpening Stone works for a class/spec, it must be used and Dense Weightstone is dropped (applies to Rogue/All and Warrior/Arms/Fury + Protection).',
   'TBD items (Guild Expectation = TBD or "?" in item text) are excluded from required enforcement and listed in the TBD footnote when present.',
 ];
@@ -132,20 +132,29 @@ export interface RequiredConsumablesPolicyDocument {
 /**
  * Build deterministic alias maps linking all 28 canonical WoW Forever specs
  * (matching `src/data/forever-standards.json` and WCL class/spec/role names)
- * to the 18 official policy rows.
+ * to the official policy rows. Adapts automatically if officers split Hunter
+ * into `Hunter/MM/Beast Master` and `Hunter/Survival`.
  */
-export function buildSpecAliasMaps(): {
+export function buildSpecAliasMaps(specKeys?: ReadonlySet<string>): {
   aliasMap: Record<string, string>;
   wclAliasMap: Record<string, string>;
 } {
+  const hasHunterSplit = Boolean(
+    specKeys &&
+    specKeys.has('Hunter/MM/Beast Master') &&
+    specKeys.has('Hunter/Survival'),
+  );
+  const hunterRangedKey = hasHunterSplit ? 'Hunter/MM/Beast Master' : 'Hunter/All';
+  const hunterSurvKey = hasHunterSplit ? 'Hunter/Survival' : 'Hunter/All';
+
   const aliasMap: Record<string, string> = {
     'druid:balance': 'Druid/Balance',
     'druid:feral-dps': 'Druid/Feral DPS',
     'druid:feral-tank': 'Druid/Feral Tank',
     'druid:restoration': 'Druid/Restoration',
-    'hunter:beast-mastery': 'Hunter/All',
-    'hunter:marksmanship': 'Hunter/All',
-    'hunter:survival': 'Hunter/All',
+    'hunter:beast-mastery': hunterRangedKey,
+    'hunter:marksmanship': hunterRangedKey,
+    'hunter:survival': hunterSurvKey,
     'mage:arcane': 'Mage/All',
     'mage:fire': 'Mage/All',
     'mage:frost': 'Mage/All',
@@ -175,12 +184,14 @@ export function buildSpecAliasMaps(): {
     'Druid/Feral/Tank': 'Druid/Feral Tank',
     'Druid/Feral DPS': 'Druid/Feral DPS',
     'Druid/Feral Tank': 'Druid/Feral Tank',
+    'Druid/Guardian': 'Druid/Feral Tank',
     'Druid/Restoration': 'Druid/Restoration',
-    'Hunter/All': 'Hunter/All',
-    'Hunter/Beast Mastery': 'Hunter/All',
-    'Hunter/BeastMastery': 'Hunter/All',
-    'Hunter/Marksmanship': 'Hunter/All',
-    'Hunter/Survival': 'Hunter/All',
+    'Hunter/All': hunterRangedKey,
+    'Hunter/MM/Beast Master': hunterRangedKey,
+    'Hunter/Beast Mastery': hunterRangedKey,
+    'Hunter/BeastMastery': hunterRangedKey,
+    'Hunter/Marksmanship': hunterRangedKey,
+    'Hunter/Survival': hunterSurvKey,
     'Mage/All': 'Mage/All',
     'Mage/Arcane': 'Mage/All',
     'Mage/Fire': 'Mage/All',
@@ -227,13 +238,19 @@ export function resolvePolicyForSpec(
   const role = (query.role ?? '').trim();
   const roleNorm = role.toLowerCase();
 
-  // Handle Druid Feral role split first
-  if (cls.toLowerCase() === 'druid' && spec.toLowerCase().startsWith('feral')) {
-    if (roleNorm === 'tank' || /tank/i.test(spec)) {
+  // Handle Druid Guardian & Feral role split first
+  if (cls.toLowerCase() === 'druid') {
+    const specLower = spec.toLowerCase();
+    if (specLower === 'guardian') {
       return policy.specs['Druid/Feral Tank'] ?? null;
     }
-    if (roleNorm === 'dps' || /dps|cat/i.test(spec)) {
-      return policy.specs['Druid/Feral DPS'] ?? null;
+    if (specLower.startsWith('feral')) {
+      if (roleNorm === 'tank' || /tank/i.test(spec)) {
+        return policy.specs['Druid/Feral Tank'] ?? null;
+      }
+      if (roleNorm === 'dps' || /dps|cat/i.test(spec)) {
+        return policy.specs['Druid/Feral DPS'] ?? null;
+      }
     }
   }
 
@@ -425,10 +442,11 @@ function toPolicyGroup(
 }
 
 /**
- * Build Weapon Buff policy group applying Sean's Rule 4B:
- *   - If `Elemental Sharpening Stone` is present for the class/spec, it must be
- *     used and `Dense Weightstone` / `Dense Sharpening Stone` are dropped.
- *   - Poisons + sharpening stone (e.g., Rogue dual-wield MH/OH) are additive (`mode: 'all'`).
+ * Build Weapon Buff policy group applying Sean's rules:
+ *   - Rule 4B: If `Elemental Sharpening Stone` is present for the class/spec, it
+ *     must be used and `Dense Weightstone` / `Dense Sharpening Stone` are dropped.
+ *   - Stacking/additive weapon buffs (Warlock `Major Spellstone` + `Wizard Oil`,
+ *     Rogue dual-wield Poisons + sharpening stone) use `mode: 'all'`.
  *   - Mutually exclusive 1-weapon options (Ret Paladin oils, Feral Tank Mace/Staff
  *     vs Polearm stones) use `mode: 'pick_one'`.
  */
@@ -443,10 +461,10 @@ function toWeaponBuffPolicyGroup(map: Map<string, DedupItemBucket>): PolicyItemG
   const buckets = [...filtered.values()];
   if (buckets.length === 0) return null;
 
-  const hasPoison = buckets.some(
-    b => /poison/i.test(b.item) || b.types.some(t => /poison/i.test(t)),
+  const hasAdditiveStack = buckets.some(
+    b => /poison|spellstone/i.test(b.item) || b.types.some(t => /poison|spellstone/i.test(t)),
   );
-  const multiMode: 'all' | 'pick_one' = hasPoison ? 'all' : 'pick_one';
+  const multiMode: 'all' | 'pick_one' = hasAdditiveStack ? 'all' : 'pick_one';
   return toPolicyGroup(filtered, multiMode);
 }
 
@@ -676,7 +694,7 @@ export function deriveRequiredConsumablesPolicy(
     a.item.localeCompare(b.item),
   );
 
-  const { aliasMap, wclAliasMap } = buildSpecAliasMaps();
+  const { aliasMap, wclAliasMap } = buildSpecAliasMaps(new Set(sortedKeys));
 
   return {
     schemaVersion: POLICY_SCHEMA_VERSION,
@@ -699,13 +717,186 @@ export function deriveRequiredConsumablesPolicy(
 // Sheet Rendering & Dark-Mode Formatting
 // ---------------------------------------------------------------------------
 
-function formatPolicyGroup(group: PolicyItemGroup | null): string {
+function formatPolicyGroup(group: PolicyItemGroup | null, allSeparator = '; '): string {
   if (!group || group.items.length === 0) return '—';
   if (group.items.length === 1) return group.items[0];
   if (group.mode === 'pick_one') {
     return `one of: ${group.items.join(' / ')}`;
   }
-  return group.items.join('; ');
+  return group.items.join(allSeparator);
+}
+
+function parseWeaponBuffCell(raw: string): PolicyItemGroup | null {
+  const text = raw.trim();
+  if (!text || text === '—') return null;
+  if (/^one of:\s*/i.test(text)) {
+    const items = text
+      .replace(/^one of:\s*/i, '')
+      .split(/\s*\/\s*/)
+      .map(s => s.trim())
+      .filter(Boolean);
+    return items.length > 0 ? { mode: items.length > 1 ? 'pick_one' : 'all', items, types: [], notes: [] } : null;
+  }
+  const items = text
+    .split(/\s*(?:\+|;)\s*/)
+    .map(s => s.trim())
+    .filter(Boolean);
+  return items.length > 0 ? { mode: 'all', items, types: [], notes: [] } : null;
+}
+
+/**
+ * Preserve officer manual edits on an existing `Required Consumables` tab when
+ * re-publishing from `All Consumables`:
+ *   - If officers split a class's `All` row into narrower specs on the live tab
+ *     (e.g. `Hunter / MM/Beast Master` + `Hunter / Survival` superseding `Hunter / All`),
+ *     keep those split rows with their officer-curated Elixirs/Weapon Buff/etc.
+ *   - If officers added extra elixirs directly on a matching spec row (e.g.
+ *     `Warrior / Arms/Fury` adding `Elixir of Greater Strength`), preserve them.
+ *   - Newly derived updates from `All Consumables` (e.g. Warlock gaining `Wizard Oil`
+ *     alongside `Major Spellstone`) still flow through automatically.
+ */
+export function mergeExistingRequiredTabEdits(
+  derived: RequiredConsumablesPolicyDocument,
+  existingSheetRows: readonly (readonly unknown[])[],
+): RequiredConsumablesPolicyDocument {
+  if (!Array.isArray(existingSheetRows) || existingSheetRows.length < 2) return derived;
+  const header = (existingSheetRows[0] ?? []).map((c: unknown) => String(c ?? '').trim().toLowerCase());
+  if (header[0] !== 'class' || header[1] !== 'spec' || header[5] !== 'weapon buff') {
+    return derived;
+  }
+
+  interface ParsedExistingRow {
+    policyKey: string;
+    className: string;
+    spec: string;
+    role: string;
+    flask: string;
+    elixirs: string[];
+    weaponBuff: string;
+    foodDisplay: string;
+    potions: string[];
+    resourceRecovery: string[];
+    special: string;
+  }
+
+  const parsedRows: ParsedExistingRow[] = [];
+  for (let i = 1; i < existingSheetRows.length; i++) {
+    const r = existingSheetRows[i];
+    if (!Array.isArray(r)) continue;
+    const className = String(r[0] ?? '').trim();
+    const spec = String(r[1] ?? '').trim();
+    const role = String(r[2] ?? '').trim();
+    if (!className || !spec || /^(policy notes|policy scope|tbd)$/i.test(className)) continue;
+
+    const splitList = (val: unknown, sep: RegExp): string[] => {
+      const s = String(val ?? '').trim();
+      if (!s || s === '—') return [];
+      return s.split(sep).map(x => x.trim()).filter(Boolean);
+    };
+
+    parsedRows.push({
+      policyKey: `${className}/${spec}`,
+      className,
+      spec,
+      role,
+      flask: String(r[3] ?? '').trim(),
+      elixirs: splitList(r[4], /\r?\n/),
+      weaponBuff: String(r[5] ?? '').trim(),
+      foodDisplay: String(r[6] ?? '').trim(),
+      potions: splitList(r[7], /\s*;\s*/),
+      resourceRecovery: splitList(r[8], /\s*;\s*/),
+      special: String(r[9] ?? '').trim(),
+    });
+  }
+  if (parsedRows.length === 0) return derived;
+
+  const mergedSpecs: Record<string, RequiredConsumablesSpecPolicy> = {};
+  for (const [k, v] of Object.entries(derived.specs)) {
+    mergedSpecs[k] = {
+      ...v,
+      elixirs: v.elixirs.map(e => ({ ...e, types: [...e.types], notes: [...e.notes] })),
+    };
+  }
+
+  // Group existing rows by class to detect manual splits of `<Class>/All`
+  const existingByClass = new Map<string, ParsedExistingRow[]>();
+  for (const row of parsedRows) {
+    const list = existingByClass.get(row.className) ?? [];
+    list.push(row);
+    existingByClass.set(row.className, list);
+  }
+
+  for (const [className, rows] of existingByClass.entries()) {
+    const allKey = `${className}/All`;
+    const derivedAll = mergedSpecs[allKey];
+    const hasAllInExisting = rows.some(r => r.policyKey === allKey);
+
+    // If officers replaced `<Class>/All` with narrower specs (e.g. Hunter MM/Beast Master + Survival),
+    // inherit shared fields from `derivedAll` and preserve each split spec's overrides.
+    if (derivedAll && !hasAllInExisting && rows.length > 0) {
+      delete mergedSpecs[allKey];
+      for (const row of rows) {
+        const elixirs: PolicyElixirEntry[] = row.elixirs.map(item => {
+          const match = derivedAll.elixirs.find(e => e.item.toLowerCase() === item.toLowerCase());
+          return match
+            ? { ...match, item }
+            : { item, types: [], notes: ['Officer manual edit on Required Consumables tab'] };
+        });
+        const foodBest = row.foodDisplay && row.foodDisplay !== '—'
+          ? cleanBestFoodName(row.foodDisplay)
+          : derivedAll.foodBest;
+        mergedSpecs[row.policyKey] = {
+          ...derivedAll,
+          policyKey: row.policyKey,
+          class: row.className,
+          spec: row.spec,
+          role: row.role || derivedAll.role,
+          elixirs,
+          weaponBuff: parseWeaponBuffCell(row.weaponBuff) ?? derivedAll.weaponBuff,
+          foodBest,
+          foodDisplay: foodBest ? `${foodBest} / Any Relevant` : derivedAll.foodDisplay,
+          potions: row.potions.length > 0 ? row.potions : derivedAll.potions,
+          resourceRecovery: row.resourceRecovery.length > 0 ? row.resourceRecovery : derivedAll.resourceRecovery,
+        };
+      }
+      continue;
+    }
+
+    // For matching specs, preserve any officer-added elixirs not yet marked Required on All Consumables
+    for (const row of rows) {
+      const target = mergedSpecs[row.policyKey];
+      if (!target) continue;
+      for (const item of row.elixirs) {
+        const already = target.elixirs.some(e => e.item.toLowerCase() === item.toLowerCase());
+        if (!already) {
+          target.elixirs.push({
+            item,
+            types: [],
+            notes: ['Officer manual edit on Required Consumables tab'],
+          });
+        }
+      }
+    }
+  }
+
+  // Deterministic sort by (Class, Spec) and regenerate alias maps
+  const sortedKeys = Object.keys(mergedSpecs).sort((a, b) => {
+    const sa = mergedSpecs[a];
+    const sb = mergedSpecs[b];
+    return sa.class.localeCompare(sb.class) || sa.spec.localeCompare(sb.spec);
+  });
+  const sortedSpecs: Record<string, RequiredConsumablesSpecPolicy> = {};
+  for (const k of sortedKeys) sortedSpecs[k] = mergedSpecs[k];
+
+  const { aliasMap, wclAliasMap } = buildSpecAliasMaps(new Set(sortedKeys));
+
+  return {
+    ...derived,
+    policySpecCount: sortedKeys.length,
+    aliasMap,
+    wclAliasMap,
+    specs: sortedSpecs,
+  };
 }
 
 export interface RequiredConsumablesSheetLayout {
@@ -740,7 +931,7 @@ export function renderRequiredConsumablesSheetRows(
       ? sp.elixirs.map(e => e.item).join('\n')
       : '—';
 
-    const weaponCell = formatPolicyGroup(sp.weaponBuff);
+    const weaponCell = formatPolicyGroup(sp.weaponBuff, ' + ');
     const foodCell = sp.foodDisplay ?? '—';
     const potionsCell = sp.potions.length > 0 ? sp.potions.join('; ') : '—';
     const resourceRecoveryCell = (sp.resourceRecovery ?? []).length > 0
@@ -1096,17 +1287,33 @@ export async function publishRequiredConsumablesPolicy(
       `/v4/spreadsheets/${encodedId}/values/${srcRange}`,
     ) as { values?: unknown[][] };
 
-    const policy = deriveRequiredConsumablesPolicy(srcRes.values ?? [], {
+    let policy = deriveRequiredConsumablesPolicy(srcRes.values ?? [], {
       policyVersion: options.policyVersion,
       generatedAt: options.generatedAt,
       sourceTab: srcMeta.title,
       workbookTitle: workbook.workbookTitle,
     });
-    const layout = renderRequiredConsumablesSheetRows(policy);
 
-    // 2. Ensure target tab exists (append without reordering existing tabs)
+    // 2. Ensure target tab exists (append without reordering existing tabs);
+    //    if it already exists, read its current rows to preserve any officer manual edits.
     let targetMeta = workbook.tabs.find(t => t.title.toLowerCase() === targetTab.toLowerCase());
     let createdTab = false;
+
+    if (targetMeta) {
+      const existingRange = encodeURIComponent(`${quoteSheetTab(targetMeta.title)}!A:J`);
+      try {
+        const existingRes = await sheets.request(
+          `/v4/spreadsheets/${encodedId}/values/${existingRange}`,
+        ) as { values?: unknown[][] };
+        if (Array.isArray(existingRes.values) && existingRes.values.length >= 2) {
+          policy = mergeExistingRequiredTabEdits(policy, existingRes.values);
+        }
+      } catch {
+        // Ignore read-back errors on stub adapters; fall back to pure derived policy
+      }
+    }
+
+    const layout = renderRequiredConsumablesSheetRows(policy);
 
     if (!targetMeta) {
       if (!sheets.hasBatchUpdate) {

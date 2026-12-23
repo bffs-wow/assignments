@@ -44,7 +44,7 @@ for (const sp of Object.values(res.policy.specs)) {
   const flask = sp.flask ? sp.flask.items.join(' / ') : (sp.flaskStatus === 'tbd' ? 'TBD' : '—');
   const elixirs = sp.elixirs.map(e => e.item).join('; ') || '—';
   const wep = sp.weaponBuff
-    ? (sp.weaponBuff.mode === 'pick_one' ? `one of: ${sp.weaponBuff.items.join(' / ')}` : sp.weaponBuff.items.join('; '))
+    ? (sp.weaponBuff.mode === 'pick_one' ? `one of: ${sp.weaponBuff.items.join(' / ')}` : sp.weaponBuff.items.join(' + '))
     : '—';
   const food = sp.foodDisplay ?? '—';
   const pots = sp.potions.join('; ') || '—';

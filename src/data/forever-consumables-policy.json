@@ -1,19 +1,19 @@
 {
   "schemaVersion": "1.0.0",
-  "policyVersion": "2026-12-22",
-  "generatedAt": "2026-12-22T18:36:18.214Z",
+  "policyVersion": "2026-12-23",
+  "generatedAt": "2026-12-23T04:47:39.648Z",
   "sourceTab": "All Consumables",
   "workbookTitle": "Best Friends Forever Raider Review",
   "sourceRowCount": 691,
-  "sourceRequiredRowCount": 150,
-  "policySpecCount": 18,
+  "sourceRequiredRowCount": 151,
+  "policySpecCount": 19,
   "derivationRules": [
     "Split Druid Feral into Feral DPS (Role=DPS) and Feral Tank (Role=Tank); Rogue policy uses Spec=All (Subtlety non-required extras excluded).",
     "DPS on-use combat potions are excluded from Required enforcement; Healers and Hunters keep required mana potions; Tanks keep Greater Stoneshield Potion.",
     "Resource Recovery rows marked Required are included (normalized into the Resource Recovery column: Dark Rune/Demonic Rune for healers & Hunters; Thistle Tea for Feral DPS & Rogues; non-required rows stay excluded).",
     "Food (pick 1) picks the single best Required food per spec (first Required row preferring Tier=Primary, stripping qualifiers like \"(Relevant food)\" / \"/Any food\") and formats consistently as \"<Best> / Any Relevant\" (full food list retained in JSON metadata).",
     "Duplicate items within a spec+section are deduplicated while retaining the union of their types/notes.",
-    "Mutually exclusive 1-slot picks (Hunter Ammo, Ret Paladin weapon oils, Feral Tank stones, Food) are grouped as \"one of: a / b\"; distinct buff-type Elixirs and Rogue dual-wield Poisons + Elemental Sharpening Stone stay additive (\"; \").",
+    "Mutually exclusive 1-slot picks (Hunter Ammo, Ret Paladin weapon oils, Feral Tank stones, Food) are grouped as \"one of: a / b\"; additive Weapon Buff stacks (Warlock Major Spellstone + Wizard Oil; Rogue Poisons + Elemental Sharpening Stone) join with \" + \"; distinct buff-type Elixirs render one per line.",
     "Rule 4B (Elemental Sharpening Stone): if Elemental Sharpening Stone works for a class/spec, it must be used and Dense Weightstone is dropped (applies to Rogue/All and Warrior/Arms/Fury + Protection).",
     "TBD items (Guild Expectation = TBD or \"?\" in item text) are excluded from required enforcement and listed in the TBD footnote when present."
   ],
@@ -22,9 +22,9 @@
     "druid:feral-dps": "Druid/Feral DPS",
     "druid:feral-tank": "Druid/Feral Tank",
     "druid:restoration": "Druid/Restoration",
-    "hunter:beast-mastery": "Hunter/All",
-    "hunter:marksmanship": "Hunter/All",
-    "hunter:survival": "Hunter/All",
+    "hunter:beast-mastery": "Hunter/MM/Beast Master",
+    "hunter:marksmanship": "Hunter/MM/Beast Master",
+    "hunter:survival": "Hunter/Survival",
     "mage:arcane": "Mage/All",
     "mage:fire": "Mage/All",
     "mage:frost": "Mage/All",
@@ -53,12 +53,14 @@
     "Druid/Feral/Tank": "Druid/Feral Tank",
     "Druid/Feral DPS": "Druid/Feral DPS",
     "Druid/Feral Tank": "Druid/Feral Tank",
+    "Druid/Guardian": "Druid/Feral Tank",
     "Druid/Restoration": "Druid/Restoration",
-    "Hunter/All": "Hunter/All",
-    "Hunter/Beast Mastery": "Hunter/All",
-    "Hunter/BeastMastery": "Hunter/All",
-    "Hunter/Marksmanship": "Hunter/All",
-    "Hunter/Survival": "Hunter/All",
+    "Hunter/All": "Hunter/MM/Beast Master",
+    "Hunter/MM/Beast Master": "Hunter/MM/Beast Master",
+    "Hunter/Beast Mastery": "Hunter/MM/Beast Master",
+    "Hunter/BeastMastery": "Hunter/MM/Beast Master",
+    "Hunter/Marksmanship": "Hunter/MM/Beast Master",
+    "Hunter/Survival": "Hunter/Survival",
     "Mage/All": "Mage/All",
     "Mage/Arcane": "Mage/All",
     "Mage/Fire": "Mage/All",
@@ -378,10 +380,10 @@
       "special": [],
       "tbdItems": []
     },
-    "Hunter/All": {
-      "policyKey": "Hunter/All",
+    "Hunter/MM/Beast Master": {
+      "policyKey": "Hunter/MM/Beast Master",
       "class": "Hunter",
-      "spec": "All",
+      "spec": "MM/Beast Master",
       "role": "DPS",
       "flask": null,
       "elixirs": [
@@ -400,12 +402,75 @@
         "items": [
           "Lesser Mana Oil"
         ],
+        "types": [],
+        "notes": []
+      },
+      "foodBest": "Flank au Poivre",
+      "foodDisplay": "Flank au Poivre / Any Relevant",
+      "food": [
+        "Flank au Poivre/Any food"
+      ],
+      "potions": [
+        "Major Mana Potion",
+        "Superior/Greater Mana Potion"
+      ],
+      "ammo": {
+        "mode": "pick_one",
+        "items": [
+          "Thorium Headed Arrow",
+          "Thorium Shells"
+        ],
         "types": [
-          "Weapon Buffs"
+          "Arrows / Bullets"
         ],
         "notes": [
-          "Limit: 1 per weapon"
+          "Equipped ammo slot"
         ]
+      },
+      "resourceRecovery": [
+        "Dark Rune/Demonic Rune"
+      ],
+      "special": [],
+      "tbdItems": []
+    },
+    "Hunter/Survival": {
+      "policyKey": "Hunter/Survival",
+      "class": "Hunter",
+      "spec": "Survival",
+      "role": "DPS",
+      "flask": null,
+      "elixirs": [
+        {
+          "item": "Elixir of the Mongoose",
+          "types": [
+            "Agility"
+          ],
+          "notes": [
+            "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Elixir of Greater Strength",
+          "types": [],
+          "notes": [
+            "Officer manual edit on Required Consumables tab"
+          ]
+        },
+        {
+          "item": "Elixir of Minor Force",
+          "types": [],
+          "notes": [
+            "Officer manual edit on Required Consumables tab"
+          ]
+        }
+      ],
+      "weaponBuff": {
+        "mode": "all",
+        "items": [
+          "Elemental Sharpening Stone"
+        ],
+        "types": [],
+        "notes": []
       },
       "foodBest": "Flank au Poivre",
       "foodDisplay": "Flank au Poivre / Any Relevant",
@@ -1147,7 +1212,8 @@
       "weaponBuff": {
         "mode": "all",
         "items": [
-          "Major Spellstone"
+          "Major Spellstone",
+          "Wizard Oil"
         ],
         "types": [
           "Spell Power / Warlock Stones"
@@ -1190,6 +1256,13 @@
           ],
           "notes": [
             "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Elixir of Greater Strength",
+          "types": [],
+          "notes": [
+            "Officer manual edit on Required Consumables tab"
           ]
         }
       ],
