@@ -288,7 +288,7 @@ test('T28: alias matching (flasks, 2% crit set, weapon enchants, Restore Mana, S
       weaponEnchants: ['Lesser Mana Oil'],
       consumableCasts: [{ name: 'Restore Mana' }, { name: 'Demonic Rune', category: 'rune' }],
     }),
-    // 6. Affliction Warlock: verifies Shadow Power alias + Major Spellstone skipped as undetectable
+    // 6. Affliction Warlock (clean): verifies Shadow Power alias + Wizard Oil detected + Major Spellstone skipped as undetectable
     makeSnap({
       fightId: 1,
       name: 'Dot Lock',
@@ -298,6 +298,19 @@ test('T28: alias matching (flasks, 2% crit set, weapon enchants, Restore Mana, S
       flaskAuras: ['Supreme Power'],
       elixirAuras: ['Shadow Power', 'Elixir of the Whale'],
       foodAuras: ['Well Fed'],
+      weaponEnchants: ['Wizard Oil'],
+    }),
+    // 7. Destruction Warlock (missing Wizard Oil): verifies Warlock Wizard Oil IS flagged HARD while Major Spellstone stays skipped (undetectable)
+    makeSnap({
+      fightId: 1,
+      name: 'NoOil Lock',
+      className: 'Warlock',
+      specName: 'Destruction',
+      role: 'dps',
+      flaskAuras: ['Supreme Power'],
+      elixirAuras: ['Shadow Power', 'Elixir of the Owl'],
+      foodAuras: ['Well Fed'],
+      weaponEnchants: [],
     }),
   ];
 
@@ -308,13 +321,20 @@ test('T28: alias matching (flasks, 2% crit set, weapon enchants, Restore Mana, S
   });
 
   assert.equal(report.unmappedRaiders.length, 0, 'Druid Guardian and all other specs must map cleanly');
-  assert.equal(report.raiderNightsEvaluated, 6);
+  assert.equal(report.raiderNightsEvaluated, 7);
 
   // Clean Mage, Bear Tank (Guardian), Arrow Hunter, Dot Lock -> 0 discrepancies!
   for (const cleanName of ['Clean Mage', 'Bear Tank', 'Arrow Hunter', 'Dot Lock']) {
     const misses = report.discrepancies.filter(d => d.raiderName === cleanName);
     assert.deepEqual(misses, [], `${cleanName} must have 0 discrepancies`);
   }
+
+  // NoOil Lock: Wizard Oil flagged HARD; Major Spellstone NOT flagged (stays in skippedUndetectable)
+  const noOilMisses = report.discrepancies.filter(d => d.raiderName === 'NoOil Lock');
+  assert.equal(noOilMisses.length, 1);
+  assert.equal(noOilMisses[0].category, 'Weapon Buff');
+  assert.equal(noOilMisses[0].requirement, 'Wizard Oil');
+  assert.equal(noOilMisses[0].severity, 'HARD');
 
   // Partial Sham discrepancies: HARD on 2% Crit (1/3=33%) & Dark Rune (1/3=33%), SOFT on Flask (2/3=67%) & Food (2/3=67%)
   const shamMisses = report.discrepancies.filter(d => d.raiderName === 'Partial Sham');
