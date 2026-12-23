@@ -1,127 +1,110 @@
-# Top-100 Parser Consumable Usage Analysis — WoW: Forever Phase 1 (T23)
+# Top-100 Parser Consumable Usage Analysis — WoW: Forever Phase 1 (T23 / T26)
 
-- **Issue:** `bffs-wow/assignments#107` (T23)
-- **Date:** 2026-12-21
+- **Issues:** `bffs-wow/assignments#107` (T23 baseline) → `bffs-wow/assignments#113` (T26 resumable multi-encounter expansion)
+- **Updated:** 2026-12-22
 - **Instance:** `forever.warcraftlogs.com` (WoW: Forever Phase 1, patch 1.60.1)
-- **Primary Encounter:** **Bandalar, Summit Guardian** (`encounterID: 3337`, Hyjal Summit 20-man)
-- **Data Artifact:** [`src/data/forever-top-consumables.json`](../../src/data/forever-top-consumables.json)
-- **Live Sheet Tab:** **`Top Consumables`** (`sheetId=1675111938`, 534 rows = 1 frozen header + 533 data rows) in the *Best Friends Forever Raider Review* Google Sheet
+- **Data Artifact:** [`src/data/forever-top-consumables.json`](../../src/data/forever-top-consumables.json) (`schemaVersion: "2.0.0"`, zero low-usage filtering — **all 815 observed spec-item rows across 95 unique consumables**, including 218 one-off entries)
+- **Resumable Runner:** [`scripts/expand-top-consumables.ts`](../../scripts/expand-top-consumables.ts) (reuses `src/performance/top-consumables.ts`)
 - **Cross-Reference Source:** T21 Wowhead Forever Consumables Reference (`wowhead-forever`, 28/28 specs, `2026-12-21T21:47:48Z`)
 
 ---
 
-## 1. Method & Encounter Selection
+## 1. Staged Expansion Roadmap & Current Progress (T26)
 
-### Why Bandalar, Summit Guardian (`3337`)?
-Bandalar is the opening 20-man boss of Hyjal Summit (zone `3002`) and a clean single-target throughput check with deep parse volume across every spec-role combination:
-- **28 / 28** WoW Forever spec-role combinations (all 9 classes / 27 talent trees, with Druid Feral split into **Feral DPS** and **Guardian / Feral Tank**) had a full **100+ ranked parses** on page 1 of `worldData.encounter(3337).characterRankings`.
-- Healers were queried with `metric: hps`; Tanks and DPS with `metric: dps`.
+| Stage | Encounter | Zone | Status | Rankings Cached | Unique Report-Fights | Top-100 Parses Sampled | Est. Remaining Hourly Runs (`850` app pts/hr) |
+|---:|---|---|---|---:|---:|---:|---:|
+| **1** | **Bandalar, Summit Guardian (`3337`)** | Hyjal Summit | **In Progress** (`39.1%` RFs / `52.1%` parses) | Yes (28/28 specs, `2,800` entries) | **856 / 2,187** | **1,458 / 2,800** (`48–72/spec`) | ~3.2 runs (`1,331` RFs remaining, ~2,662 app pts, `0` DB pts) |
+| **2** | **Kathris the Haunted (`3346`)** | Hyjal Summit | Queued (starts after Stage 1 = 100%) | Pending (`28` DB pts) | `0 / ?` | `0 / ?` | ~4–5 runs after Stage 1 |
+| **3** | **Onyxia (`251084`)** | Onyxia | Queued (starts after Stage 2 = 100%) | Pending (`28` DB pts) | `0 / ?` | `0 / ?` | ~4–5 runs after Stage 2 |
 
-### Query Pipeline & Deduplication
-1. **Rankings discovery:** 4 batched GraphQL queries (`7` specs per call) fetched page 1 (top 100 entries) for all 28 specs (`2,800` ranking entries total; `2,187` unique `(reportCode, fightID)` pairs).
-2. **Greedy multi-spec report-fight scheduling (`selectReportFightsGreedy`):** Top parsers cluster in the same top-guild kills (up to 8 top-100 specs in a single 20-man Bandalar kill). Fetching each unique `(reportCode, fightID)` **once** via a combined GraphQL query:
-   - `masterData { actors(type: "Player") abilities }`
-   - `events(dataType: CombatantInfo)` — pre-pull auras (flasks, elixirs, food, scrolls, pre-potted stoneshield) + equipped weapon `temporaryEnchant` IDs (oils, sharpening stones, weightstones)
-   - `events(dataType: Casts, hostilityType: Friendlies)` — in-combat consumable casts (potions, runes, explosives, healthstones, Thistle Tea)
-   yielded **~2.07 top-100 parses per report-fight query** at an observed live cost of **2.00 app points / 0 DB points per report-fight**.
-3. **Weapon temporary enchant resolution:** All unique `temporaryEnchant` IDs observed across all 896 sampled parses (`12` distinct enchants) were resolved in 2 batched `gameData.enchant` calls (`~2` app pts, `0` DB pts) and mapped to canonical item names (e.g., `Sharpened +8` → `Dense Sharpening Stone`, `Critical +2%` → `Elemental Sharpening Stone`).
-4. **Pilot → Full Resumable Run:**
-   - **Pilot (10 specs × top 25):** `147` deduplicated report-fights → `335` parses sampled (`292.5` app pts, `0` DB pts). Pilot inspection identified Forever-specific aura/cast aliases (`7844` `Fire Power` → `Elixir of Fire Power`, `11405` `Greater Strength` → `Elixir of Greater Strength`, `10669` `Strike of the Scorpok` → `Ground Scorpok Assay`, `17531` `Restore Mana` → `Major Mana Potion`, `9512` `Restore Energy` → `Thistle Tea`, `3593` `Health II` → `Elixir of Fortitude`, and Wowhead's `"Cheapest 2% Crit Elixir (Owl / Sages / Whale / Mongoose / Grizzly)"` bundle).
-   - **Full 28-spec resume:** Resumed from the 147-report checkpoint and added `285` report-fights (`432` unique report-fights total) to cover **all 28 / 28 specs** with **28–36 top-100 parses per spec** (**896 total top-100 parses**).
+### Unattended Hourly Resume Command (Heartbeat / Cron)
+
+The persistent checkpoint lives at `/home/sean/homelab/herdr/projects/assignments/.cache/top-consumables` (gitignored). Each run performs an upfront WCL `rateLimitData` probe (exiting cleanly with 0 wasted report queries if hourly app points are already `>= 850`), checkpoints atomically every 10 report-fights, skips inaccessible/private reports without re-querying them, stops cleanly at `850/1000` app points, and regenerates `src/data/forever-top-consumables.json` with cumulative progress:
+
+```bash
+cd /home/sean/homelab/herdr/projects/assignments && npm run build && node dist/scripts/expand-top-consumables.js \
+  --state-dir /home/sean/homelab/herdr/projects/assignments/.cache/top-consumables \
+  --app-ceiling 850 \
+  --db-ceiling 220 \
+  --target-per-spec 100
+```
+
+Useful flags:
+- `--status`: inspect per-stage RF/parse progress without calling WCL.
+- `--aggregate-only`: rebuild `src/data/forever-top-consumables.json` from local checkpoints without calling WCL.
+- `--publish-sheet`: push the updated dataset to the live `Top Consumables` Google Sheet tab via `TopConsumablesSheetWriter` after the run completes/checkpoints.
 
 ---
 
-## 2. WCL API Cost Ledger (Measured Live)
+## 2. Schema v2 (`schemaVersion: "2.0.0"`)
 
-| Stage | Queries | App Points | DB Points | Notes |
+`src/data/forever-top-consumables.json` is a backward-compatible superset of v1 (`1.0.0`) so `TopConsumablesSheetWriter` continues to work unchanged:
+- **Top-level:** `schemaVersion: "2.0.0"`, `status` (`"in-progress" | "complete"`), `completionPct`, `totalParsesAvailable`, `totalParsesSampled`, `uniqueReportFightsTotal`, `uniqueReportFightsQueried`, enriched `encounters[]` with per-encounter RF/parse completion counts, aggregate `costLedger`, and `specs[]`.
+- **Per-spec (`specs[]`):** aggregate `parsesAvailable`, `parsesSampled`, `categoryCoverage`, and `itemsByCategory` across all sampled encounters (**zero low-usage filtering** — every consumable observed in CombatantInfo auras, weapon `temporaryEnchant`s, or in-combat friendly casts is kept with exact `count` and `pct`), plus `byEncounter["<encounterId>"]` containing the same breakdown per boss.
+
+---
+
+## 3. WCL API Cost Ledger (Measured Live)
+
+| Stage / Run | Queries | App Points | DB Points | Runtime / Notes |
 |---|---:|---:|---:|---|
-| 28-spec top-100 rankings (Bandalar `3337`) | 4 batched | ~28.0 | 28 | Cached to disk; 0 DB pts on resume |
-| Pilot report-fights (10 specs × 25) | 147 | 292.5 | 0 | ~2.00 app pts / report-fight |
-| Full expansion (all 28 specs → 28–36/spec) | 285 | 569.6 | 0 | Resumed checkpoint; 0 duplicate fetches |
-| Batched `gameData.enchant` resolution | 2 | ~2.0 | 0 | Resolved all 12 weapon temp enchant IDs |
-| **Total pipeline spend** | **438** | **~890.1** | **28** | Final hourly RL: `926.22/1000` app, `35/250` DB (incl. initial probes); **0 rate-limit errors** |
+| T23 Bandalar rankings (28 specs × top-100) | 4 batched | ~28.0 | 28 | Cached at `.cache/top-consumables/top-consumables-rankings-3337.json` |
+| T23 Pilot + Initial 28-spec Bandalar sample (`432` RFs → `896` parses) | 432 + 2 ench | ~862.1 | 0 | Seeded into T26 checkpoint (`0` duplicate fetches) |
+| **T26 Batch 1 — Bandalar expansion (`+424` RFs → `1,458` parses)** | **424 + 1 ench** | **~849.4** | **0** | **5m18s**; stopped cleanly at `852.39/1000` app (`resetIn 3062s`), **0 rate-limit errors** |
+| **Cumulative recorded in checkpoint ledger** | **856 RFs + 3 ench** | **1,709.5** | **28** | (`28` DB pts spent during initial cached rankings discovery; `0` DB pts in report batches) |
 
 ---
 
-## 3. All 28 Specs — Category Coverage Summary (`N = 896` Top-100 Parses)
+## 4. All 28 Specs — Category Coverage Summary (`N = 1,458` Top-100 Bandalar Parses)
 
-| Class | Spec | Role | N | Flask % | Elixir % | Food % | Weapon Buff % | Potion % | Rune % |
-|---|---|---|---:|---:|---:|---:|---:|---:|---:|
-| Druid | Balance | DPS | 30 | 100.0% | 93.3% | 100.0% | 90.0% | 76.7% | 20.0% |
-| Druid | Feral | DPS | 34 | 44.1% | 100.0% | 100.0% | 97.1% | 94.1% | 0.0% |
-| Druid | Feral | Tank | 35 | 60.0% | 100.0% | 100.0% | 91.4% | 45.7% | 0.0% |
-| Druid | Restoration | Healer | 29 | 100.0% | 51.7% | 100.0% | 89.7% | 82.8% | 75.9% |
-| Hunter | Beast Mastery | DPS | 33 | 72.7% | 100.0% | 97.0% | 84.8% | 90.9% | 51.5% |
-| Hunter | Marksmanship | DPS | 35 | 77.1% | 100.0% | 100.0% | 94.3% | 94.3% | 74.3% |
-| Hunter | Survival | DPS | 33 | 48.5% | 100.0% | 100.0% | 97.0% | 81.8% | 48.5% |
-| Mage | Arcane | DPS | 30 | 100.0% | 100.0% | 93.3% | 100.0% | 93.3% | 10.0% |
-| Mage | Fire | DPS | 33 | 97.0% | 100.0% | 100.0% | 93.9% | 90.9% | 0.0% |
-| Mage | Frost | DPS | 30 | 96.7% | 93.3% | 93.3% | 90.0% | 86.7% | 3.3% |
-| Paladin | Holy | Healer | 34 | 91.2% | 61.8% | 97.1% | 91.2% | 82.4% | 73.5% |
-| Paladin | Protection | Tank | 30 | 93.3% | 100.0% | 100.0% | 96.7% | 60.0% | 3.3% |
-| Paladin | Retribution | DPS | 32 | 100.0% | 96.9% | 100.0% | 96.9% | 71.9% | 3.1% |
-| Priest | Discipline | Healer | 28 | 92.9% | 42.9% | 96.4% | 89.3% | 64.3% | 42.9% |
-| Priest | Holy | Healer | 33 | 93.9% | 69.7% | 90.9% | 84.8% | 93.9% | 81.8% |
-| Priest | Shadow | DPS | 30 | 100.0% | 100.0% | 100.0% | 96.7% | 80.0% | 20.0% |
-| Rogue | Assassination | DPS | 32 | 21.9% | 100.0% | 96.9% | 100.0% | 90.6% | 0.0% |
-| Rogue | Combat | DPS | 30 | 33.3% | 100.0% | 100.0% | 96.7% | 83.3% | 0.0% |
-| Rogue | Subtlety | DPS | 35 | 31.4% | 100.0% | 97.1% | 100.0% | 100.0% | 0.0% |
-| Shaman | Elemental | DPS | 30 | 96.7% | 100.0% | 100.0% | 96.7% | 86.7% | 60.0% |
-| Shaman | Enhancement | DPS | 35 | 88.6% | 100.0% | 100.0% | 97.1% | 85.7% | 51.4% |
-| Shaman | Restoration | Healer | 30 | 96.7% | 73.3% | 96.7% | 90.0% | 93.3% | 56.7% |
-| Warlock | Affliction | DPS | 35 | 100.0% | 100.0% | 100.0% | 97.1% | 94.3% | 62.9% |
-| Warlock | Demonology | DPS | 30 | 100.0% | 96.7% | 96.7% | 90.0% | 80.0% | 30.0% |
-| Warlock | Destruction | DPS | 28 | 89.3% | 100.0% | 92.9% | 85.7% | 57.1% | 21.4% |
-| Warrior | Arms | DPS | 32 | 40.6% | 100.0% | 100.0% | 100.0% | 90.6% | 0.0% |
-| Warrior | Fury | DPS | 36 | 25.0% | 100.0% | 100.0% | 100.0% | 94.4% | 0.0% |
-| Warrior | Protection | Tank | 34 | 32.4% | 100.0% | 100.0% | 97.1% | 67.6% | 0.0% |
-
----
-
-## 4. Notable Empirical Findings & Wowhead Cross-Reference
-
-Across the **533** sheet rows (`>= 4%` usage): **340** match Wowhead `Primary`, **47** match Wowhead `Alternative`, and **146** are **`Not on Wowhead`** for that spec.
-
-### 4.1 Melee & Tank Flask Reality Check
-- **Casters, Healers, and Spell-Scaling Hybrids flask near-universally (88.6%–100%):**
-  - `Flask of Supreme Power` is near-100% across Balance Druid (`100%`), Arcane/Fire/Frost Mage (`100% / 97.0% / 96.7%`), Shadow Priest (`100%`), Affliction/Demonology/Destruction Warlock (`100% / 100% / 89.3%`), Elemental Shaman (`96.7%`), **Retribution Paladin (`100%`)**, **Enhancement Shaman (`85.7%`)**, and **Protection Paladin (`80.0%` Supreme Power + `13.3%` Titans = `93.3%` total)**.
-  - `Flask of Distilled Wisdom` dominates all 5 Healers (`91.2%–100%`) and is also the #1 flask for Hunters (`Marksmanship 54.3%`, `Beast Mastery 48.5%`, `Survival 33.3%`).
-- **Physical Melee DPS & Warrior Tanks rarely flask on farm/throughput bosses:**
-  - **Protection Warrior:** only **32.4%** flask (`29.4%` `Flask of the Titans`, `2.9%` `Flask of Natural Accuracy`) — **67.6% of top-parsed Prot Warriors run NO flask** on Bandalar!
-  - **Feral Tank:** **60.0%** flask (`48.6%` `Titans`, `8.6%` `Natural Aggression`, `2.9%` `Natural Accuracy`).
-  - **Fury / Arms Warrior, Rogues, Feral DPS:** **21.9%–44.1%** flask — almost entirely Hyjal's raid-zone **`Flask of Natural Aggression`** (`Feral DPS 44.1%`, `Arms 37.5%`, `Subtlety 25.7%`, `Fury 22.2%`) rather than `Flask of the Titans`.
-  - **Policy implication:** BFFs' current G3 rule ("tank missing flask = HARD, non-tank optional") fits **Prot Paladin** (`93.3%`) and progression survival, while noting that on farm fights even top-100 Prot Warriors frequently skip `Titans` (`32.4%`).
-
-### 4.2 Weapon Buffs — BM/MM Hunters Use Mana Oil; Sharpening Stones Dominate Melee
-- **Hunters (BM & MM) overwhelmingly oil their melee weapon:** **`Lesser Mana Oil`** is used by **91.4%** of top Marksmanship Hunters and **84.8%** of top Beast Mastery Hunters! (Currently `forever-standards.json` marks `weaponBuffApplicable: false` for BM/MM Hunter — worth reconsidering if officers want to track Hunter Mana Oil.)
-- **Sharpening Stones beat or supplement Rogue/Warrior/Survival setups:**
-  - `Elemental Sharpening Stone` (`+2% Crit`, enchant `2506`) is used by **91.7%** of Fury Warriors, **84.4%** of Arms Warriors, **71.4%** of Subtlety Rogues, **48.5%** of Survival Hunters, and **46.9%** of Assassination Rogues — yet is tagged `Not on Wowhead` for Warrior/Rogue specs in T21!
-  - `Dense Sharpening Stone` (`+8 Dmg`, enchant `1643`) is used by **70.0%** of Combat Rogues, **56.3%** of Assassination Rogues, **48.6%** of Subtlety Rogues, and **39.4%** of Survival Hunters (also `Not on Wowhead` on those Rogue/Survival guides).
-  - **Feral Druids** use **`Dense Weightstone`** (`73.5%` DPS / `54.3%` Tank) and `Dense`/`Elemental Sharpening Stone` (`91.4%–97.1%` total weapon buff coverage).
-  - **Casters** use **`Wizard Oil`** (`85.7%–100%`) and **Healers** use **`Lesser Mana Oil`** (`73.5%–91.2%`). `Brilliant Wizard Oil` / `Brilliant Mana Oil` have **0%** usage in Phase 1.
-
-### 4.3 Elixirs — Universal Crit Elixirs & Healer Elixir Reality
-- **`Elixir of the Mongoose` is huge on Casters & Healers** (`Shadow Priest 86.7%`, `Elemental Shaman 70.0%`, `Balance Druid 66.7%`, `Restoration Shaman 60.0%`, `Holy Paladin 50.0%`, `Holy Priest 42.4%`, `Restoration Druid 34.5%`): Wowhead's caster guides recommend `"Cheapest 2% Crit Elixir (Owl / Sages / Whale / Mongoose / Grizzly)"` and top parsers overwhelmingly pick `Mongoose` (or `Elixir of the Owl` / `Elixir of the Grizzly`).
-- **Forever-exclusive elixirs** with strong live adoption: `Elixir of the Phalanx`, `Elixir of Greater Fortitude`, `Elixir of Nature Power`, `Elixir of the Owl`, `Elixir of the Grizzly`, and `Lesser Mageblood Elixir`.
-- **Healers run lower elixir rates (`42.9%–73.3%`)** than DPS/Tanks (`93.3%–100%`): Discipline Priest (`42.9%`), Restoration Druid (`51.7%`), Holy Paladin (`61.8%`), Holy Priest (`69.7%`), Restoration Shaman (`73.3%`). Top healers rely primarily on `Flask of Distilled Wisdom` + `Major Mana Potion` + `Demonic/Dark Rune` + `Lesser Mana Oil` rather than stacking expensive mana elixirs.
-
-### 4.4 Combat Potions, Runes & Explosives
-- **Forever burst potions** (`Major Spellblasting Potion` for casters/hybrids, `Major Frenzy Potion` for physical DPS) + Classic staples (`Mighty Rage Potion` for Warriors, `Major Mana Potion` for healers/hunters/hybrids) drive **72%–100%** combat potion usage across DPS and healers.
-- **Runes (`Demonic Rune` + `Dark Rune`)** are heavily used by Healers (`42.9%–81.8%`), Hunters (`48.5%–74.3%`), Affliction Warlocks (`62.9%`), and Shamans (`51.4%–60.0%`), and **0%** by Warriors, Rogues, Feral Druids, and Fire Mages.
-- **Engineering explosives** (`Goblin Sapper Charge`, `Dense Dynamite`, and Forever's `SAF-T Clever Dynamite`) are top-parser staples even on single-target Bandalar (`Retribution Paladin 59.4%` Sapper, `Survival Hunter 54.5%` Dense Dynamite, `Enhancement Shaman 48.6%` Sapper, `Shadow Priest 36.7%` Sapper) — frequently absent from Wowhead's spec guide tables (`Not on Wowhead`).
-
-### 4.5 Wowhead "Primary" Items Skipped by Top Parsers (`< 5%` Usage on Bandalar)
-- **`Greater Mageblood Elixir`**: **0%** across all 18 specs listing it Primary (players use `Lesser Mageblood Elixir` / `Mageblood Elixir` or skip entirely).
-- **`Dragonbreath Chili`**: **0%** across all 14 specs listing it Primary.
-- **`Elixir of the Whale`**: **0%** across all 11 specs listing it Primary (cheaper `Mongoose` / `Owl` wins the 2% crit slot).
-- **`Flask of Natural Precision`** (`0%` across 6 specs) & **`Flask of Natural Swiftness`** (`0%` across 4 specs): live logs show `Flask of Natural Aggression` and `Flask of Natural Accuracy` instead.
-- **`Caustic Smog Potion`** (skipped in 6/7 specs in favor of `Major Spellblasting` / `Major Frenzy`), **`Greater Cleric's Elixir`** (`0%` in 5/5), **`Elixir of Minor Force`** (`0%` in 5/5).
-- Situational/defensive potions (`Free Action Potion`, `Limited Invulnerability Potion`, `Living Action Potion`, `Greater Nature/Shadow Protection Potion`, `Potion of Beast/Demon Slaying`): appropriately skipped on Bandalar.
+| Class | Spec | Role | N / Avail | Flask % | Elixir % | Food % | Weapon Buff % | Potion % | Rune % | Unique Items Seen |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Druid | Balance | DPS | 50 / 100 | 100.0% | 88.0% | 96.0% | 94.0% | 62.0% | 18.0% | 28 |
+| Druid | Feral | DPS | 62 / 100 | 40.3% | 100.0% | 100.0% | 93.5% | 93.5% | 0.0% | 36 |
+| Druid | Feral | Tank | 55 / 100 | 52.7% | 100.0% | 100.0% | 92.7% | 49.1% | 0.0% | 40 |
+| Druid | Restoration | Healer | 49 / 100 | 100.0% | 51.0% | 98.0% | 87.8% | 83.7% | 67.3% | 16 |
+| Hunter | Beast Mastery | DPS | 50 / 100 | 72.0% | 100.0% | 98.0% | 84.0% | 82.0% | 52.0% | 32 |
+| Hunter | Marksmanship | DPS | 60 / 100 | 73.3% | 100.0% | 100.0% | 96.7% | 93.3% | 71.7% | 33 |
+| Hunter | Survival | DPS | 50 / 100 | 54.0% | 100.0% | 100.0% | 98.0% | 84.0% | 46.0% | 39 |
+| Mage | Arcane | DPS | 50 / 100 | 100.0% | 100.0% | 94.0% | 100.0% | 96.0% | 16.0% | 26 |
+| Mage | Fire | DPS | 50 / 100 | 98.0% | 100.0% | 98.0% | 88.0% | 88.0% | 2.0% | 23 |
+| Mage | Frost | DPS | 50 / 100 | 96.0% | 90.0% | 94.0% | 94.0% | 82.0% | 2.0% | 19 |
+| Paladin | Holy | Healer | 49 / 100 | 91.8% | 57.1% | 98.0% | 87.8% | 85.7% | 69.4% | 15 |
+| Paladin | Protection | Tank | 49 / 100 | 93.9% | 100.0% | 95.9% | 91.8% | 65.3% | 2.0% | 45 |
+| Paladin | Retribution | DPS | 50 / 100 | 98.0% | 98.0% | 100.0% | 96.0% | 76.0% | 6.0% | 35 |
+| Priest | Discipline | Healer | 48 / 100 | 89.6% | 50.0% | 97.9% | 93.8% | 66.7% | 43.8% | 18 |
+| Priest | Holy | Healer | 49 / 100 | 95.9% | 65.3% | 93.9% | 83.7% | 91.8% | 79.6% | 15 |
+| Priest | Shadow | DPS | 50 / 100 | 100.0% | 100.0% | 100.0% | 96.0% | 84.0% | 28.0% | 23 |
+| Rogue | Assassination | DPS | 50 / 100 | 24.0% | 100.0% | 98.0% | 98.0% | 94.0% | 0.0% | 36 |
+| Rogue | Combat | DPS | 50 / 100 | 24.0% | 100.0% | 100.0% | 98.0% | 86.0% | 0.0% | 38 |
+| Rogue | Subtlety | DPS | 72 / 100 | 27.8% | 100.0% | 98.6% | 100.0% | 97.2% | 0.0% | 36 |
+| Shaman | Elemental | DPS | 50 / 100 | 98.0% | 100.0% | 100.0% | 98.0% | 84.0% | 56.0% | 30 |
+| Shaman | Enhancement | DPS | 50 / 100 | 92.0% | 100.0% | 100.0% | 96.0% | 80.0% | 48.0% | 39 |
+| Shaman | Restoration | Healer | 50 / 100 | 98.0% | 72.0% | 98.0% | 88.0% | 86.0% | 56.0% | 16 |
+| Warlock | Affliction | DPS | 50 / 100 | 100.0% | 100.0% | 100.0% | 98.0% | 96.0% | 56.0% | 26 |
+| Warlock | Demonology | DPS | 49 / 100 | 98.0% | 93.9% | 93.9% | 91.8% | 79.6% | 30.6% | 25 |
+| Warlock | Destruction | DPS | 48 / 100 | 93.8% | 95.8% | 95.8% | 87.5% | 64.6% | 25.0% | 30 |
+| Warrior | Arms | DPS | 50 / 100 | 46.0% | 100.0% | 100.0% | 100.0% | 94.0% | 0.0% | 28 |
+| Warrior | Fury | DPS | 69 / 100 | 27.5% | 100.0% | 100.0% | 100.0% | 94.2% | 0.0% | 32 |
+| Warrior | Protection | Tank | 49 / 100 | 32.7% | 100.0% | 98.0% | 95.9% | 67.3% | 0.0% | 36 |
 
 ---
 
-## 5. Sheet Layout Choice
+## 5. Top-Line Empirical Findings (at `N = 1,458`, `48–72` Parses/Spec)
 
-Created a dedicated **`Top Consumables`** tab (rather than merging into T21's `Consumables` tab) because:
-1. **146 / 533** high-usage empirical rows (including `Elemental Sharpening Stone` at `91.7%` on Fury Warrior, `Flask of Natural Aggression` at `44.1%` on Feral DPS, `Goblin Sapper Charge` at `59.4%` on Ret Paladin, and `Elixir of the Mongoose` on casters/healers) do **not** have a matching row in Wowhead's per-spec tables and would be lost in a left-join onto T21.
-2. Keeping **`Consumables`** (Wowhead guide reference, T21) and **`Top Consumables`** (empirical WCL top-parser usage + `vs Wowhead Tier` badge, T23) side-by-side keeps both tabs clean, filterable, and independently refreshable.
+With sample size increased by `+62.7%` (from `896` to `1,458` top-100 parses), every major T23 trend tightened with narrower confidence intervals and surfaced `815` total spec-item observations (`95` distinct consumables, including `218` 1-off items):
+
+### 5.1 High-Usage Items Top Parsers Use That Are **Not on Wowhead** Spec Guides
+- **Sharpening Stones on Warriors & Rogues:**
+  - `Elemental Sharpening Stone`: Fury Warrior **91.3%** (`63/69`), Arms Warrior **84.0%** (`42/50`), Subtlety Rogue **69.4%** (`50/72`), Assassination Rogue **48.0%** (`24/50`).
+  - `Dense Sharpening Stone`: Combat Rogue **64.0%** (`32/50`), Assassination Rogue **50.0%** (`25/50`), Subtlety Rogue **45.8%** (`33/72`).
+- **`Winterfall Firewater` on Fury Warrior:** **89.9%** (`62/69`) — omitted from Wowhead's Fury table (which lists only `Juju Might`).
+- **`Elixir of the Mongoose` on Casters & Healers:** Shadow Priest **86.0%** (`43/50`), Balance Druid **60.0%** (`30/50`), Restoration Shaman **58.0%** (`29/50`), Holy Paladin **49.0%** (`24/49`).
+- **`Rumsey Rum Black Label` on Melee DPS:** Fury Warrior **63.8%** (`44/69`), Subtlety Rogue **52.8%** (`38/72`), Assassination Rogue **40.0%** (`20/50`).
+- **Engineering Explosives on Single-Target Bandalar:** `Goblin Sapper Charge` on Retribution Paladin **56.0%** (`28/50`), Enhancement Shaman **50.0%** (`25/50`), Shadow Priest **40.0%** (`20/50`); `Dense Dynamite` on Survival Hunter **50.0%** (`25/50`).
+- **`Flask of Natural Aggression` on Arms Warrior:** **40.0%** (`20/50`) — Wowhead's Arms Warrior guide lists only `Flask of the Titans`.
+
+### 5.2 Flask & Elixir Patterns Confirmed at Higher `N`
+- **Casters, Healers, and Spell-Scaling Hybrids flask near-universally (`89.6%–100%`)**, including Protection Paladin (`93.9%`), Retribution Paladin (`98.0%`), and Enhancement Shaman (`92.0%`).
+- **Physical Melee DPS & Warrior Tanks remain low-flask on farm:** Rogues (`24.0%–27.8%`), Fury Warrior (`27.5%`), Protection Warrior (`32.7%`), Feral DPS (`40.3%`), Arms Warrior (`46.0%`), Feral Tank (`52.7%`).
+- **Healer elixirs remain substantially lower (`50.0%–72.0%`)** than DPS/Tanks (`88.0%–100%`), relying on `Flask of Distilled Wisdom` + `Major Mana Potion` + `Demonic/Dark Rune` + `Lesser Mana Oil`.
