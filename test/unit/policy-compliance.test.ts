@@ -444,13 +444,17 @@ test('T28: PolicyDiscrepanciesSheetWriter creates dark-mode Policy Discrepancies
     now: '2026-12-22T20:00:00.000Z',
   });
 
-  // Verify layout + hyperlinks + T29 informational section
+  // Verify layout + hyperlinks + T29 required-but-informational section
   const layout = buildPolicyDiscrepanciesLayout(report, { hyperlinks: true });
   const flatText = layout.rows.flat().join('\n');
   assert.match(flatText, /Aggregate Compliance by Requirement \(Enforced\)/);
   assert.match(flatText, /Discrepancy Detail — Enforced Only/);
-  assert.match(flatText, /Informational \(Not Enforced\): Potion \/ Resource Recovery/);
+  assert.match(flatText, /Required Policy — Informational Only \(Situational\): Potion \/ Resource Recovery/);
   assert.match(flatText, /Greater Stoneshield Potion/);
+  assert.equal(
+    INFORMATIONAL_NOTE,
+    'Required policy — informational only: usage is situational and not counted as a log violation',
+  );
   assert.match(flatText, new RegExp(INFORMATIONAL_NOTE));
   assert.match(flatText, /Policy Items Not Observed/);
   assert.match(flatText, /=HYPERLINK\("https:\/\/forever\.warcraftlogs\.com\/character\/id\/113627379","Thunder Mage"\)/);

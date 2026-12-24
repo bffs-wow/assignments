@@ -137,15 +137,16 @@ export type PolicyRequirementCategory =
   | 'Ammo';
 
 /**
- * Categories tracked as informational only (situational/subjective combat usage
- * — never enforced as HARD/SOFT discrepancies per T29 / Issue #119).
+ * Required policy categories tracked informationally in log analysis (usage is
+ * situational and not counted as a HARD/SOFT log violation per T29 / Issue #119).
  */
 export const INFORMATIONAL_CATEGORIES: ReadonlySet<PolicyRequirementCategory> = new Set([
   'Potion',
   'Resource Recovery',
 ]);
 
-export const INFORMATIONAL_NOTE = 'Informational — situational use, not enforced';
+export const INFORMATIONAL_NOTE =
+  'Required policy — informational only: usage is situational and not counted as a log violation';
 
 export function isInformationalCategory(category: PolicyRequirementCategory): boolean {
   return INFORMATIONAL_CATEGORIES.has(category);
@@ -1235,7 +1236,7 @@ export function buildPolicyDiscrepanciesLayout(
     `HARD (<${report.thresholds.hardBelowPct}%): ${report.counts.hard}`,
     `SOFT (${report.thresholds.hardBelowPct}-99%): ${report.counts.soft}`,
     `Clean (100%): ${report.counts.ok}`,
-    `Informational (not enforced): ${report.counts.informational}`,
+    `Required (Informational): ${report.counts.informational}`,
     `Not Observed: ${report.counts.notObservedItems}`,
     `Undetectable: ${report.counts.skippedUndetectable}`,
   ]));
@@ -1308,11 +1309,13 @@ export function buildPolicyDiscrepanciesLayout(
   }
   const detailEndRow = rows.length;
 
-  // Section 3: Informational — Situational Use, Not Enforced (Potion / Resource Recovery)
+  // Section 3: Required Policy — Informational Only (Situational): Potion / Resource Recovery
   if (report.informationalSummary.length > 0) {
     rows.push(pad([]));
     sectionHeaderRows.push(rows.length);
-    rows.push(pad([`Informational (Not Enforced): Potion / Resource Recovery (${report.counts.informational} observation(s))`]));
+    rows.push(pad([
+      `Required Policy — Informational Only (Situational): Potion / Resource Recovery (${report.counts.informational} observation(s))`,
+    ]));
     subHeaderRows.push(rows.length);
     rows.push(pad([
       'Category',
@@ -1320,8 +1323,8 @@ export function buildPolicyDiscrepanciesLayout(
       'Raiders Observed',
       'Avg Coverage',
       'Guild Pulls',
-      'Enforced',
-      'Status',
+      'Log Violation?',
+      'Policy Status',
       'Policy Specs',
     ]));
     for (const info of report.informationalSummary) {
@@ -1332,7 +1335,7 @@ export function buildPolicyDiscrepanciesLayout(
         String(info.raidersObserved),
         `${info.avgCoveragePct}%`,
         `${info.guildPullsCovered}/${info.guildPullsTotal}`,
-        'No',
+        'No (situational)',
         info.note,
         info.specsTracked.join(', '),
       ]));

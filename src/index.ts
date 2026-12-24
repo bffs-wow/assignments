@@ -495,8 +495,8 @@ const handlers: Handlers = {
       console.log(
         `Policy compliance [policy v${report.policyVersion}, nights: ${report.raidNights.join(', ')}]: ` +
         `${report.raiderNightsEvaluated} raider-night(s), ${report.snapshotCount} snapshot(s) -> ` +
-        `${report.counts.hard} HARD, ${report.counts.soft} SOFT, ${report.counts.ok} clean (enforced); ` +
-        `${report.counts.informational} informational (not enforced), ` +
+        `${report.counts.hard} HARD, ${report.counts.soft} SOFT, ${report.counts.ok} clean (log-enforced); ` +
+        `${report.counts.informational} required/informational (situational), ` +
         `${report.counts.notObservedItems} not-observed item(s), ${report.counts.skippedUndetectable} undetectable skipped.`,
       );
       if (preview.jsonPath) console.log(`  -> ${preview.jsonPath}`);
