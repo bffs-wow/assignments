@@ -136,7 +136,22 @@ export type PolicyRequirementCategory =
   | 'Special'
   | 'Ammo';
 
-export type ComplianceSeverity = 'HARD' | 'SOFT' | 'OK' | 'NOT_OBSERVED';
+/**
+ * Categories tracked as informational only (situational/subjective combat usage
+ * — never enforced as HARD/SOFT discrepancies per T29 / Issue #119).
+ */
+export const INFORMATIONAL_CATEGORIES: ReadonlySet<PolicyRequirementCategory> = new Set([
+  'Potion',
+  'Resource Recovery',
+]);
+
+export const INFORMATIONAL_NOTE = 'Informational — situational use, not enforced';
+
+export function isInformationalCategory(category: PolicyRequirementCategory): boolean {
+  return INFORMATIONAL_CATEGORIES.has(category);
+}
+
+export type ComplianceSeverity = 'HARD' | 'SOFT' | 'OK' | 'INFORMATIONAL' | 'NOT_OBSERVED';
 
 export interface PolicyRequirementCheck {
   /** Normalized identifier for cross-spec aggregation & unavailable-item detection. */
@@ -202,6 +217,37 @@ export interface SkippedUndetectableItem {
   reason: string;
 }
 
+export interface InformationalObservationRow {
+  raidNight: string;
+  raiderName: string;
+  characterId: number | null;
+  className: string;
+  specName: string;
+  role: string;
+  policyKey: string;
+  category: PolicyRequirementCategory;
+  requirementKey: string;
+  requirement: string;
+  coveredPulls: number;
+  totalPulls: number;
+  coveragePct: number;
+  enforced: false;
+  note: string;
+}
+
+export interface InformationalAggregateSummary {
+  requirementKey: string;
+  category: PolicyRequirementCategory;
+  requirement: string;
+  specsTracked: string[];
+  raidersObserved: number;
+  guildPullsCovered: number;
+  guildPullsTotal: number;
+  avgCoveragePct: number;
+  enforced: false;
+  note: string;
+}
+
 export interface RaiderComplianceSummary {
   raidNight: string;
   raiderName: string;
@@ -211,10 +257,12 @@ export interface RaiderComplianceSummary {
   role: string;
   policyKey: string;
   totalPulls: number;
+  /** Enforced detectable checks only (excludes informational & not-observed). */
   checkedRequirements: number;
   hardCount: number;
   softCount: number;
   okCount: number;
+  informationalCount: number;
   notObservedCount: number;
 }
 
@@ -231,13 +279,20 @@ export interface PolicyComplianceReport {
     hard: number;
     soft: number;
     ok: number;
+    informational: number;
     notObservedItems: number;
     skippedUndetectable: number;
     excludedPugs: number;
     unmappedRaiders: number;
   };
+  /** Enforced requirements aggregate compliance (excludes informational Potion & Resource Recovery). */
   requirementSummary: RequirementAggregateSummary[];
+  /** Enforced HARD/SOFT discrepancies only (excludes informational Potion & Resource Recovery). */
   discrepancies: PolicyDiscrepancyRow[];
+  /** Situational/informational aggregate usage summary (Potion & Resource Recovery; not enforced). */
+  informationalSummary: InformationalAggregateSummary[];
+  /** Per-(raider, night, requirement) informational coverage context (not enforced). */
+  informational: InformationalObservationRow[];
   raiderSummaries: RaiderComplianceSummary[];
   notObservedItems: NotObservedPolicyItem[];
   skippedUndetectable: SkippedUndetectableItem[];
@@ -821,8 +876,9 @@ export function evaluatePolicyCompliance(
     }
   }
 
-  // Pass 3: Build discrepancies, per-requirement summaries, and per-raider summaries
+  // Pass 3: Build enforced discrepancies + summaries vs informational observations (T29)
   const discrepancies: PolicyDiscrepancyRow[] = [];
+  const informational: InformationalObservationRow[] = [];
   const reqAgg = new Map<string, {
     category: PolicyRequirementCategory;
     requirement: string;
@@ -831,6 +887,15 @@ export function evaluatePolicyCompliance(
     hardCount: number;
     softCount: number;
     okCount: number;
+    guildPullsCovered: number;
+    guildPullsTotal: number;
+    pctSum: number;
+  }>();
+  const infoAgg = new Map<string, {
+    category: PolicyRequirementCategory;
+    requirement: string;
+    specs: Set<string>;
+    raidersObserved: number;
     guildPullsCovered: number;
     guildPullsTotal: number;
     pctSum: number;
@@ -858,6 +923,7 @@ export function evaluatePolicyCompliance(
         hardCount: 0,
         softCount: 0,
         okCount: 0,
+        informationalCount: 0,
         notObservedCount: 0,
       };
       raiderSummaryMap.set(rnKey, rs);
@@ -865,6 +931,48 @@ export function evaluatePolicyCompliance(
 
     if (notObservedKeys.has(ev.check.requirementKey)) {
       rs.notObservedCount++;
+      continue;
+    }
+
+    // T29: Potion & Resource Recovery are informational (situational), never HARD/SOFT
+    if (isInformationalCategory(ev.check.category)) {
+      rs.informationalCount++;
+      informational.push({
+        raidNight: ev.raidNight,
+        raiderName: ev.raiderName,
+        characterId: ev.characterId,
+        className: ev.className,
+        specName: ev.specName,
+        role: ev.role,
+        policyKey: ev.policyKey,
+        category: ev.check.category,
+        requirementKey: ev.check.requirementKey,
+        requirement: ev.check.label,
+        coveredPulls: ev.coverage.covered,
+        totalPulls: ev.coverage.total,
+        coveragePct: ev.coverage.pct,
+        enforced: false,
+        note: INFORMATIONAL_NOTE,
+      });
+
+      let ia = infoAgg.get(ev.check.requirementKey);
+      if (!ia) {
+        ia = {
+          category: ev.check.category,
+          requirement: ev.check.aggregateLabel ?? ev.check.label,
+          specs: new Set(),
+          raidersObserved: 0,
+          guildPullsCovered: 0,
+          guildPullsTotal: 0,
+          pctSum: 0,
+        };
+        infoAgg.set(ev.check.requirementKey, ia);
+      }
+      ia.specs.add(ev.policyKey);
+      ia.raidersObserved++;
+      ia.guildPullsCovered += ev.coverage.covered;
+      ia.guildPullsTotal += ev.coverage.total;
+      ia.pctSum += ev.coverage.pct;
       continue;
     }
 
@@ -981,6 +1089,31 @@ export function evaluatePolicyCompliance(
       compareAscii(a.requirement, b.requirement),
     );
 
+  informational.sort((a, b) =>
+    compareAscii(b.raidNight, a.raidNight) ||
+    (CATEGORY_ORDER[a.category] - CATEGORY_ORDER[b.category]) ||
+    compareAscii(a.requirement, b.requirement) ||
+    compareAscii(a.raiderName, b.raiderName),
+  );
+
+  const informationalSummary: InformationalAggregateSummary[] = [...infoAgg.entries()]
+    .map(([requirementKey, a]) => ({
+      requirementKey,
+      category: a.category,
+      requirement: a.requirement,
+      specsTracked: [...a.specs].sort(compareAscii),
+      raidersObserved: a.raidersObserved,
+      guildPullsCovered: a.guildPullsCovered,
+      guildPullsTotal: a.guildPullsTotal,
+      avgCoveragePct: a.raidersObserved > 0 ? Math.round(a.pctSum / a.raidersObserved) : 0,
+      enforced: false as const,
+      note: INFORMATIONAL_NOTE,
+    }))
+    .sort((a, b) =>
+      (CATEGORY_ORDER[a.category] - CATEGORY_ORDER[b.category]) ||
+      compareAscii(a.requirement, b.requirement),
+    );
+
   const raiderSummaries = [...raiderSummaryMap.values()].sort((a, b) =>
     compareAscii(b.raidNight, a.raidNight) ||
     (b.hardCount - a.hardCount) ||
@@ -1018,6 +1151,7 @@ export function evaluatePolicyCompliance(
       hard: hardTotal,
       soft: softTotal,
       ok: okTotal,
+      informational: informational.length,
       notObservedItems: notObservedItems.length,
       skippedUndetectable: skippedUndetectable.length,
       excludedPugs: excludedPugSet.size,
@@ -1025,6 +1159,8 @@ export function evaluatePolicyCompliance(
     },
     requirementSummary,
     discrepancies,
+    informationalSummary,
+    informational,
     raiderSummaries,
     notObservedItems,
     skippedUndetectable,
@@ -1099,17 +1235,19 @@ export function buildPolicyDiscrepanciesLayout(
     `HARD (<${report.thresholds.hardBelowPct}%): ${report.counts.hard}`,
     `SOFT (${report.thresholds.hardBelowPct}-99%): ${report.counts.soft}`,
     `Clean (100%): ${report.counts.ok}`,
-    `Not Observed Items: ${report.counts.notObservedItems}`,
-    `Undetectable Skipped: ${report.counts.skippedUndetectable}`,
+    `Informational (not enforced): ${report.counts.informational}`,
+    `Not Observed: ${report.counts.notObservedItems}`,
+    `Undetectable: ${report.counts.skippedUndetectable}`,
   ]));
   if (report.counts.hard > 0) severityCells.push({ row: 1, col: 2, severity: 'HARD' });
   if (report.counts.soft > 0) severityCells.push({ row: 1, col: 3, severity: 'SOFT' });
-  if (report.counts.notObservedItems > 0) severityCells.push({ row: 1, col: 5, severity: 'REVIEW' });
+  if (report.counts.informational > 0) severityCells.push({ row: 1, col: 5, severity: 'REVIEW' });
+  if (report.counts.notObservedItems > 0) severityCells.push({ row: 1, col: 6, severity: 'REVIEW' });
 
-  // Section 1: Aggregate Misses by Requirement
+  // Section 1: Aggregate Misses by Requirement (Enforced Only)
   rows.push(pad([]));
   sectionHeaderRows.push(rows.length);
-  rows.push(pad(['Aggregate Compliance by Requirement']));
+  rows.push(pad(['Aggregate Compliance by Requirement (Enforced)']));
   subHeaderRows.push(rows.length);
   rows.push(pad([
     'Category',
@@ -1140,10 +1278,10 @@ export function buildPolicyDiscrepanciesLayout(
     if (agg.softCount > 0) severityCells.push({ row: rIdx, col: 4, severity: 'SOFT' });
   }
 
-  // Section 2: Per-(Raider, Night, Requirement) Discrepancies
+  // Section 2: Per-(Raider, Night, Requirement) Discrepancies (Enforced Only)
   rows.push(pad([]));
   sectionHeaderRows.push(rows.length);
-  rows.push(pad([`Discrepancy Detail (${report.discrepancies.length} miss(es))`]));
+  rows.push(pad([`Discrepancy Detail — Enforced Only (${report.discrepancies.length} miss(es))`]));
   const detailHeaderRow = rows.length;
   subHeaderRows.push(detailHeaderRow);
   rows.push([...POLICY_DISCREPANCIES_DETAIL_HEADER]);
@@ -1170,7 +1308,39 @@ export function buildPolicyDiscrepanciesLayout(
   }
   const detailEndRow = rows.length;
 
-  // Section 3: Policy Items Not Observed (Unavailable-Items Guard)
+  // Section 3: Informational — Situational Use, Not Enforced (Potion / Resource Recovery)
+  if (report.informationalSummary.length > 0) {
+    rows.push(pad([]));
+    sectionHeaderRows.push(rows.length);
+    rows.push(pad([`Informational (Not Enforced): Potion / Resource Recovery (${report.counts.informational} observation(s))`]));
+    subHeaderRows.push(rows.length);
+    rows.push(pad([
+      'Category',
+      'Requirement',
+      'Raiders Observed',
+      'Avg Coverage',
+      'Guild Pulls',
+      'Enforced',
+      'Status',
+      'Policy Specs',
+    ]));
+    for (const info of report.informationalSummary) {
+      const rIdx = rows.length;
+      rows.push(pad([
+        info.category,
+        info.requirement,
+        String(info.raidersObserved),
+        `${info.avgCoveragePct}%`,
+        `${info.guildPullsCovered}/${info.guildPullsTotal}`,
+        'No',
+        info.note,
+        info.specsTracked.join(', '),
+      ]));
+      severityCells.push({ row: rIdx, col: 5, severity: 'REVIEW' });
+    }
+  }
+
+  // Section 4: Policy Items Not Observed (Unavailable-Items Guard)
   rows.push(pad([]));
   sectionHeaderRows.push(rows.length);
   rows.push(pad([`Policy Items Not Observed — Verify Availability (${report.notObservedItems.length})`]));
