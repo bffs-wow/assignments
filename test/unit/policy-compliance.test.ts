@@ -6,10 +6,12 @@ import test from 'node:test';
 import type { TestContext } from 'node:test';
 import {
   DEFAULT_POLICY_DISCREPANCIES_TAB,
+  INFORMATIONAL_NOTE,
   PolicyDiscrepanciesSheetWriter,
   buildPolicyDiscrepanciesFormatRequests,
   buildPolicyDiscrepanciesLayout,
   evaluatePolicyCompliance,
+  isInformationalCategory,
   loadRequiredConsumablesPolicy,
   loadTop100ObservedItems,
   writePolicyComplianceDryRunArtifacts,
@@ -336,14 +338,36 @@ test('T28: alias matching (flasks, 2% crit set, weapon enchants, Restore Mana, S
   assert.equal(noOilMisses[0].requirement, 'Wizard Oil');
   assert.equal(noOilMisses[0].severity, 'HARD');
 
-  // Partial Sham discrepancies: HARD on 2% Crit (1/3=33%) & Dark Rune (1/3=33%), SOFT on Flask (2/3=67%) & Food (2/3=67%)
+  // Partial Sham enforced discrepancies (T29): HARD on 2% Crit (1/3=33%), SOFT on Flask (2/3=67%) & Food (2/3=67%).
+  // Mana Potion & Dark Rune/Demonic Rune are informational (situational) -> NOT in discrepancies!
   const shamMisses = report.discrepancies.filter(d => d.raiderName === 'Partial Sham');
-  assert.equal(shamMisses.length, 4);
+  assert.equal(shamMisses.length, 3);
   assert.equal(shamMisses.find(d => d.requirementKey === 'elixir:any-2pct-crit')?.severity, 'HARD');
-  assert.equal(shamMisses.find(d => d.requirementKey === 'resource:dark-or-demonic-rune')?.severity, 'HARD');
   assert.equal(shamMisses.find(d => d.requirementKey === 'flask:flask of distilled wisdom')?.severity, 'SOFT');
   assert.equal(shamMisses.find(d => d.requirementKey === 'food:well-fed')?.severity, 'SOFT');
   assert.equal(shamMisses.find(d => d.requirementKey === 'food:well-fed')?.requirement, "Sage's Tea / Any Relevant");
+  assert.equal(shamMisses.some(d => d.category === 'Potion' || d.category === 'Resource Recovery'), false);
+
+  // Informational observations still record real coverage for Partial Sham, Bear Tank, Sneaky Rogue, Arrow Hunter
+  const shamInfo = report.informational.filter(i => i.raiderName === 'Partial Sham');
+  assert.equal(shamInfo.length, 2);
+  assert.deepEqual(
+    shamInfo.map(i => ({ key: i.requirementKey, covered: i.coveredPulls, total: i.totalPulls, enforced: i.enforced })),
+    [
+      { key: 'potion:mana-potion', covered: 3, total: 3, enforced: false },
+      { key: 'resource:dark-or-demonic-rune', covered: 1, total: 3, enforced: false },
+    ],
+  );
+  assert.equal(report.informational.find(i => i.raiderName === 'Bear Tank')?.requirementKey, 'potion:greater-stoneshield');
+  assert.equal(report.informational.find(i => i.raiderName === 'Bear Tank')?.coveredPulls, 1);
+  assert.equal(report.informational.find(i => i.raiderName === 'Sneaky Rogue')?.requirementKey, 'resource:thistle-tea');
+  assert.equal(report.informational.find(i => i.raiderName === 'Sneaky Rogue')?.coveredPulls, 1);
+  assert.equal(report.informational.filter(i => i.raiderName === 'Arrow Hunter').length, 2);
+  assert.equal(report.counts.informational, 6);
+
+  // Enforced requirementSummary and discrepancies never contain Potion or Resource Recovery
+  assert.equal(report.requirementSummary.some(r => r.category === 'Potion' || r.category === 'Resource Recovery'), false);
+  assert.equal(report.discrepancies.some(d => d.category === 'Potion' || d.category === 'Resource Recovery'), false);
 
   // Aggregate Food label uses cross-spec "Well Fed (Relevant Food)"
   const foodAgg = report.requirementSummary.find(r => r.requirementKey === 'food:well-fed');
@@ -420,11 +444,18 @@ test('T28: PolicyDiscrepanciesSheetWriter creates dark-mode Policy Discrepancies
     now: '2026-12-22T20:00:00.000Z',
   });
 
-  // Verify layout + hyperlinks
+  // Verify layout + hyperlinks + T29 required-but-informational section
   const layout = buildPolicyDiscrepanciesLayout(report, { hyperlinks: true });
   const flatText = layout.rows.flat().join('\n');
-  assert.match(flatText, /Aggregate Compliance by Requirement/);
-  assert.match(flatText, /Discrepancy Detail/);
+  assert.match(flatText, /Aggregate Compliance by Requirement \(Enforced\)/);
+  assert.match(flatText, /Discrepancy Detail — Enforced Only/);
+  assert.match(flatText, /Required Policy — Informational Only \(Situational\): Potion \/ Resource Recovery/);
+  assert.match(flatText, /Greater Stoneshield Potion/);
+  assert.equal(
+    INFORMATIONAL_NOTE,
+    'Required policy — informational only: usage is situational and not counted as a log violation',
+  );
+  assert.match(flatText, new RegExp(INFORMATIONAL_NOTE));
   assert.match(flatText, /Policy Items Not Observed/);
   assert.match(flatText, /=HYPERLINK\("https:\/\/forever\.warcraftlogs\.com\/character\/id\/113627379","Thunder Mage"\)/);
   assert.match(flatText, /Elixir of Holy Power/);
@@ -570,4 +601,79 @@ test('T28: PolicyDiscrepanciesSheetWriter creates dark-mode Policy Discrepancies
   process.exitCode = prevExit;
   const writtenJson = JSON.parse(fs.readFileSync(artifactPath(dir, ARTIFACTS.policyComplianceReport), 'utf-8'));
   assert.equal(writtenJson.counts.hard, 1);
+  assert.equal(writtenJson.counts.informational, 1); // Apple Pi Greater Stoneshield Potion
+  assert.equal(writtenJson.informationalSummary.length, 1);
+});
+
+test('T29: 0% usage on Potion & Resource Recovery never creates HARD/SOFT flags or inflates raider counts while Special (alcohol) stays enforced', () => {
+  assert.equal(isInformationalCategory('Potion'), true);
+  assert.equal(isInformationalCategory('Resource Recovery'), true);
+  assert.equal(isInformationalCategory('Flask'), false);
+  assert.equal(isInformationalCategory('Elixir'), false);
+  assert.equal(isInformationalCategory('Weapon Buff'), false);
+  assert.equal(isInformationalCategory('Food'), false);
+  assert.equal(isInformationalCategory('Special'), false);
+
+  const policy = loadRequiredConsumablesPolicy();
+  const top100 = loadTop100ObservedItems();
+
+  // Healer with 100% enforced consumables, 0% Mana Potion & 0% Dark Rune (e.g. easy farm pulls)
+  // Tank with 100% Flask/Elixirs/Weapon/Food, 0% Greater Stoneshield (informational -> clean) and 0% Alcohol Special (enforced -> HARD)
+  const snaps = [
+    makeSnap({
+      fightId: 1,
+      name: 'Farm Healer',
+      className: 'Paladin',
+      specName: 'Holy',
+      role: 'healer',
+      flaskAuras: ['Distilled Wisdom'],
+      elixirAuras: ['Elixir of the Owl'],
+      foodAuras: ['Well Fed'],
+      weaponEnchants: ['Lesser Mana Oil'],
+      consumableCasts: [], // 0% mana potion, 0% rune
+    }),
+    makeSnap({
+      fightId: 1,
+      name: 'Dry Tank',
+      className: 'Warrior',
+      specName: 'Protection',
+      role: 'tank',
+      flaskAuras: ['Flask of the Titans'],
+      elixirAuras: ['Elixir of the Mongoose', 'Elixir of the Phalanx', 'Gift of Arthas'], // missing Rumsey Rum alcohol -> enforced HARD
+      foodAuras: ['Well Fed'],
+      weaponEnchants: ['Critical +2%'],
+      consumableCasts: [], // 0% Stoneshield -> informational, NOT HARD!
+    }),
+  ];
+
+  const report = evaluatePolicyCompliance(snaps, {
+    policy,
+    top100ObservedItems: top100,
+    now: '2026-12-24T12:00:00.000Z',
+  });
+
+  // Farm Healer: 0 HARD, 0 SOFT, 4 enforced clean, 2 informational (0% mana potion + 0% rune)
+  const healerSummary = report.raiderSummaries.find(r => r.raiderName === 'Farm Healer');
+  assert.ok(healerSummary);
+  assert.equal(healerSummary.hardCount, 0);
+  assert.equal(healerSummary.softCount, 0);
+  assert.equal(healerSummary.okCount, 4);
+  assert.equal(healerSummary.checkedRequirements, 4);
+  assert.equal(healerSummary.informationalCount, 2);
+
+  // Dry Tank: ONLY Rumsey Rum (Special) is HARD; 0% Greater Stoneshield is informational
+  const tankMisses = report.discrepancies.filter(d => d.raiderName === 'Dry Tank');
+  assert.equal(tankMisses.length, 1);
+  assert.equal(tankMisses[0].category, 'Special');
+  assert.equal(tankMisses[0].severity, 'HARD');
+  const tankSummary = report.raiderSummaries.find(r => r.raiderName === 'Dry Tank');
+  assert.equal(tankSummary?.hardCount, 1);
+  assert.equal(tankSummary?.informationalCount, 1);
+
+  // Totals exclude all 3 informational observations from HARD/SOFT/ok
+  assert.equal(report.counts.hard, 1);
+  assert.equal(report.counts.soft, 0);
+  assert.equal(report.counts.informational, 3);
+  assert.equal(report.informationalSummary.length, 3);
+  assert.ok(report.informationalSummary.every(s => s.enforced === false && s.note === INFORMATIONAL_NOTE));
 });
