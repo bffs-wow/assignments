@@ -1,0 +1,9 @@
+## Interface: 16001, 16002
+## Title: BFFS Raid Snapshot
+## Notes: Out-of-combat READY_CHECK pre-pull raid consumable, aura, and weapon imbue snapshots for WoW: Forever (no in-combat / CLEU reads)
+## Author: Best Friends Forever (BFFS)
+## Version: 0.1.0
+## SavedVariables: BFFSRaidSnapshotDB
+## AllowLoadGameType: camelot
+
+BFFSRaidSnapshot.lua
