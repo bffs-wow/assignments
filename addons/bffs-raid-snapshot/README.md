@@ -23,7 +23,7 @@ Copy this folder into your WoW: Forever `_forever_` client directory so the fold
     └── BFFSRaidSnapshot.lua
   ```
 
-The TOC targets **WoW: Forever only** (`## Interface: 16001, 16002` and `## AllowLoadGameType: camelot`) and will not load on Retail, Classic Era, or MoP clients.
+The TOC targets **WoW: Forever** (`## Interface: 16001, 16002`). Do **not** add `## AllowLoadGameType: camelot` — on some Forever builds it hides the addon from the AddOns list entirely.
 
 ### Who needs it installed?
 
