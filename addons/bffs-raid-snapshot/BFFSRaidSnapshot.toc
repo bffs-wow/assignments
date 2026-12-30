@@ -4,6 +4,5 @@
 ## Author: Best Friends Forever (BFFS)
 ## Version: 0.1.0
 ## SavedVariables: BFFSRaidSnapshotDB
-## AllowLoadGameType: camelot
 
 BFFSRaidSnapshot.lua
