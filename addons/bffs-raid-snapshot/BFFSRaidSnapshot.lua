@@ -25,7 +25,7 @@
 ]]
 
 local ADDON_NAME = ...
-local ADDON_VERSION = "0.1.0"
+local ADDON_VERSION = "0.2.0"
 local SCHEMA_VERSION = 1
 local ADDON_PREFIX = "BFFSSNAP"
 
@@ -33,9 +33,162 @@ local MAX_SNAPSHOTS = 200
 local POLL_INTERVAL_SEC = 4.0
 local INSPECT_THROTTLE_SEC = 1.25
 local INSPECT_CACHE_TTL_SEC = 300
+local INSPECT_FAIL_BACKOFF_BASE_SEC = 30
+local INSPECT_FAIL_BACKOFF_MAX_SEC = 120
+local INSPECT_RETRY_RESET_SEC = 300
+local MAX_INSPECT_RETRIES = 3
+local INSPECT_TIMEOUT_SEC = 5
 local SELF_BROADCAST_COOLDOWN_SEC = 10
 local PEER_CACHE_TTL_SEC = 600
 local RECENT_PULL_COMMIT_WINDOW_SEC = 6
+
+-- Class names that WoW: Forever's GetInspectSpecialization / GetSpecializationInfo
+-- erroneously return instead of real specialization names. Never accept these as specs.
+local CLASS_ONLY_NAMES = {
+  warrior = true,
+  paladin = true,
+  hunter = true,
+  rogue = true,
+  priest = true,
+  shaman = true,
+  mage = true,
+  warlock = true,
+  druid = true,
+  deathknight = true,
+  monk = true,
+  demonhunter = true,
+  evoker = true,
+}
+
+-- Compact WoW: Forever Phase 1 C_Traits nodeID -> spec centroids
+-- (synced from src/performance/talent-tree.ts FOREVER_TALENT_NODE_SPEC_SEED).
+local FOREVER_TALENT_NODE_SPEC_SEED = {
+  hunter = {
+    Marksmanship = {
+      [104960] = 5, [104996] = 5, [104997] = 1, [104998] = 5, [104999] = 2, [105001] = 2,
+      [105002] = 5, [105004] = 1, [105005] = 2, [105006] = 4, [105007] = 1, [105008] = 5,
+      [105009] = 5, [105011] = 5, [110870] = 3,
+    },
+    Survival = {
+      [104960] = 5, [104966] = 1, [104969] = 5, [104975] = 2, [104976] = 3, [104981] = 1,
+      [104983] = 1, [104985] = 2, [104987] = 3, [104991] = 2, [104993] = 2, [104995] = 3,
+      [104996] = 5, [105008] = 5, [105011] = 5, [110860] = 1, [110861] = 5,
+    },
+  },
+  druid = {
+    Balance = {
+      [104917] = 2, [104920] = 3, [104922] = 5, [104923] = 5, [104924] = 5, [104925] = 3,
+      [104927] = 2, [104928] = 1, [104929] = 2, [104930] = 1, [104931] = 2, [104932] = 5,
+      [104934] = 1, [104935] = 3, [104936] = 5, [104937] = 1, [104957] = 5, [104958] = 1,
+    },
+    Feral = {
+      [104922] = 5, [104924] = 3, [104938] = 5, [104940] = 3, [104942] = 2, [104943] = 2,
+      [104944] = 1, [104945] = 3, [104946] = 2, [104947] = 2, [104948] = 2, [104950] = 2,
+      [104951] = 1, [104952] = 3, [104953] = 5, [104954] = 2, [104955] = 1, [104958] = 5,
+      [113563] = 1,
+    },
+    Restoration = {
+      [104910] = 1, [104911] = 3, [104912] = 1, [104913] = 5, [104914] = 3, [104915] = 1,
+      [104916] = 5, [104918] = 1, [104920] = 3, [104921] = 1, [104922] = 5, [104924] = 5,
+      [104925] = 2, [104927] = 2, [104928] = 1, [104929] = 2, [104957] = 5, [104958] = 5,
+    },
+  },
+  paladin = {
+    Holy = {
+      [105320] = 1, [105321] = 5, [105323] = 1, [105324] = 2, [105325] = 1, [105327] = 1,
+      [105329] = 5, [105330] = 1, [105332] = 5, [105333] = 3, [105335] = 5, [105632] = 2,
+      [105699] = 2, [105701] = 3, [105703] = 3, [105706] = 5, [110871] = 2, [110873] = 2,
+      [113631] = 2,
+    },
+    Protection = {
+      [105625] = 1, [105626] = 5, [105627] = 5, [105628] = 1, [105630] = 3, [105632] = 2,
+      [105634] = 3, [105636] = 5, [105638] = 3, [105699] = 2, [105700] = 1, [105701] = 3,
+      [105703] = 3, [105705] = 2, [105707] = 5, [110874] = 2, [110875] = 1, [110878] = 1,
+      [110879] = 3,
+    },
+    Retribution = {
+      [105331] = 1, [105332] = 5, [105334] = 5, [105638] = 3, [105692] = 1, [105693] = 3,
+      [105694] = 1, [105696] = 1, [105697] = 3, [105699] = 2, [105700] = 1, [105701] = 3,
+      [105703] = 3, [105704] = 2, [105705] = 2, [105706] = 5, [110882] = 5, [113630] = 5,
+    },
+  },
+  priest = {
+    Holy = {
+      [105837] = 5, [105842] = 1, [105843] = 3, [105844] = 1, [105846] = 2, [105848] = 1,
+      [105849] = 5, [105851] = 1, [105852] = 3, [105853] = 5, [105854] = 1, [105855] = 1,
+      [105856] = 1, [105858] = 3, [105860] = 3, [105863] = 4, [105866] = 3, [105867] = 1,
+      [110855] = 5,
+    },
+    Shadow = {
+      [105817] = 1, [105818] = 5, [105819] = 2, [105820] = 1, [105821] = 3, [105823] = 5,
+      [105824] = 1, [105825] = 2, [105826] = 1, [105829] = 2, [105830] = 2, [105831] = 5,
+      [105837] = 4, [105843] = 3, [105844] = 1, [105848] = 2, [105849] = 5, [105867] = 2,
+      [110851] = 5, [110854] = 1,
+    },
+  },
+  shaman = {
+    Elemental = {
+      [104728] = 1, [104729] = 5, [104732] = 1, [104734] = 3, [104735] = 5, [104736] = 1,
+      [104753] = 4, [104758] = 1, [104759] = 3, [104760] = 1, [104762] = 1, [104763] = 3,
+      [104764] = 2, [104766] = 5, [104768] = 1, [104770] = 3, [104771] = 3, [104772] = 5,
+      [104773] = 3,
+    },
+    Enhancement = {
+      [104740] = 1, [104741] = 5, [104742] = 2, [104743] = 1, [104744] = 2, [104745] = 1,
+      [104747] = 5, [104749] = 1, [104750] = 2, [104752] = 2, [104753] = 5, [104755] = 3,
+      [104756] = 4, [104764] = 2, [104767] = 3, [104768] = 1, [104769] = 3, [104770] = 3,
+      [104772] = 5,
+    },
+    Restoration = {
+      [104724] = 1, [104725] = 5, [104726] = 1, [104727] = 3, [104728] = 1, [104729] = 4,
+      [104731] = 3, [104732] = 1, [104733] = 3, [104734] = 3, [104737] = 1, [104738] = 5,
+      [104739] = 3, [104749] = 1, [104752] = 2, [104753] = 5, [104754] = 2, [104755] = 2,
+      [104756] = 5, [104757] = 1,
+    },
+  },
+  warrior = {
+    Arms = {
+      [105932] = 2, [105937] = 5, [105938] = 5, [105939] = 5, [105941] = 1, [105944] = 5,
+      [105945] = 1, [105947] = 2, [105948] = 3, [105949] = 1, [105950] = 3, [105951] = 1,
+      [105952] = 2, [105954] = 3, [105956] = 3, [105958] = 3, [105974] = 2, [110524] = 2,
+      [110858] = 2,
+    },
+    Fury = {
+      [105927] = 1, [105928] = 3, [105930] = 1, [105931] = 4, [105932] = 2, [105933] = 5,
+      [105937] = 5, [105939] = 5, [105947] = 2, [105950] = 3, [105951] = 1, [105952] = 2,
+      [105953] = 3, [105954] = 3, [105956] = 3, [105958] = 3, [105977] = 2, [105978] = 2,
+      [113636] = 1,
+    },
+    Protection = {
+      [105931] = 5, [105937] = 5, [105939] = 5, [105957] = 4, [105959] = 1, [105961] = 3,
+      [105962] = 5, [105964] = 2, [105965] = 1, [105966] = 1, [105969] = 3, [105970] = 1,
+      [105971] = 2, [105975] = 5, [105976] = 5, [110856] = 3,
+    },
+  },
+  mage = {
+    Arcane = {
+      [105778] = 3, [105786] = 1, [105790] = 1, [105794] = 4, [105795] = 3, [105796] = 5,
+      [105797] = 2, [105798] = 1, [105799] = 3, [105800] = 5, [105801] = 1, [105803] = 3,
+      [105806] = 1, [105807] = 3, [105809] = 2, [105810] = 5, [105812] = 2, [105813] = 5,
+      [113627] = 1,
+    },
+  },
+  rogue = {
+    Combat = {
+      [105708] = 3, [105714] = 1, [105715] = 1, [105716] = 2, [105720] = 2, [105721] = 3,
+      [105722] = 5, [105726] = 2, [105727] = 4, [105728] = 1, [105730] = 3, [105732] = 2,
+      [105736] = 2, [105737] = 3, [105739] = 3, [105740] = 5, [105741] = 2, [105759] = 2,
+      [108100] = 1, [113635] = 2,
+    },
+  },
+  warlock = {
+    Affliction = {
+      [105889] = 5, [105900] = 1, [105902] = 2, [105903] = 3, [105907] = 5, [105909] = 1,
+      [105910] = 5, [105911] = 3, [105912] = 1, [105914] = 2, [105916] = 1, [105917] = 3,
+      [105919] = 2, [105921] = 2, [105924] = 5, [105925] = 5, [110876] = 5,
+    },
+  },
+}
 
 -- Core gear slots checked during OOC NotifyInspect (WoW 1-indexed INVSLOT_* IDs:
 -- 1=Head, 2=Neck, 3=Shoulder, 5=Chest, 7=Legs, 8=Feet, 9=Wrist, 10=Hands,
@@ -271,12 +424,15 @@ local state = {
   pullFrozen = false,
   lastPullCommitTs = 0,
   lastSelfBroadcastTs = 0,
-  -- inspectCache[shortName] = { spec = string|nil, gearEnchants = {[slot]=id}, ts = number }
+  -- inspectCache[shortName] = { spec = string|nil, rawSpecId = number|nil, talentTabs = {...}|nil, talentNodes = {...}|nil, gearEnchants = {[slot]=id}, ts = number }
   inspectCache = {},
+  -- inspectAttempts[shortName] = { failCount = number, nextRetryTs = number, lastReason = string|nil, lastAttemptTs = number, attemptedInRange = boolean }
+  inspectAttempts = {},
   -- inspectQueue = { { unit = "raid1", name = "Foo" }, ... }
   inspectQueue = {},
   inspectPendingUnit = nil,
   inspectPendingName = nil,
+  inspectPendingSince = 0,
   lastInspectRequestTs = 0,
   -- peerCache[shortName] = { spec = string|nil, imbues = {...}, bagCounts = {...}, ts = number }
   peerCache = {},
@@ -322,27 +478,242 @@ local function CommitSnapshot(snap)
 end
 
 -- ---------------------------------------------------------------------------
+-- Spec & talent detection (WoW: Forever safe — rejects class-only spec names)
+-- ---------------------------------------------------------------------------
+
+local function NormalizeAlphaLower(str)
+  local s = SafeString(str)
+  if not s then return "" end
+  return string.lower((s:gsub("[^%a]", "")))
+end
+
+local function IsClassOnlySpecName(specName, classFile)
+  local norm = NormalizeAlphaLower(specName)
+  if norm == "" or norm == "unknown" then return true end
+  if CLASS_ONLY_NAMES[norm] then return true end
+  local clsNorm = NormalizeAlphaLower(classFile)
+  if clsNorm ~= "" and norm == clsNorm then return true end
+  return false
+end
+
+local function SanitizeSpecName(specName, classFile)
+  local s = SafeString(specName)
+  if not s then return nil end
+  s = s:match("^%s*(.-)%s*$")
+  if s == "" then return nil end
+  if s == "Feral Combat" then s = "Feral" end
+  if IsClassOnlySpecName(s, classFile) then return nil end
+  return s
+end
+
+-- Classic / Wrath 3-tab talent API fallback (handles both Classic & Cata/MoP return shapes)
+local function ReadTalentTabs(isInspect, classFile)
+  if not (GetNumTalentTabs and GetTalentTabInfo) then return nil, nil end
+  local okNum, numTabs = pcall(GetNumTalentTabs, isInspect)
+  local n = okNum and SafeNumber(numTabs) or nil
+  if not n or n <= 0 then return nil, nil end
+
+  local tabs = {}
+  local bestName, bestPts, tie = nil, 0, false
+
+  for i = 1, n do
+    local okT, r1, r2, r3, r4, r5 = pcall(GetTalentTabInfo, i, isInspect)
+    if okT then
+      local tabName, pts = nil, nil
+      if type(r1) == "string" and type(r3) == "number" then
+        -- Classic / TBC / Wrath: (name, iconTexture, pointsSpent, fileName)
+        tabName = SafeString(r1)
+        pts = SafeNumber(r3)
+      elseif type(r2) == "string" and type(r5) == "number" then
+        -- Cata / MoP: (id, name, description, iconTexture, pointsSpent, ...)
+        tabName = SafeString(r2)
+        pts = SafeNumber(r5)
+      end
+      if tabName and pts ~= nil then
+        tabs[#tabs + 1] = { name = tabName, points = pts }
+        if pts > bestPts then
+          bestPts = pts
+          bestName = tabName
+          tie = false
+        elseif pts > 0 and pts == bestPts then
+          tie = true
+        end
+      end
+    end
+  end
+
+  if #tabs == 0 then return nil, nil end
+  local derived = (not tie and bestPts > 0) and SanitizeSpecName(bestName, classFile) or nil
+  return tabs, derived
+end
+
+-- Forever / Midnight C_Traits talent node capture (self or inspect config)
+local function ReadTalentNodes(isInspect)
+  if not (C_Traits and C_Traits.GetConfigInfo and C_Traits.GetTreeNodes and C_Traits.GetNodeInfo) then
+    return nil
+  end
+
+  local configId = nil
+  if isInspect then
+    if Constants and Constants.TraitConsts and Constants.TraitConsts.INSPECT_TRAIT_CONFIG_ID then
+      configId = Constants.TraitConsts.INSPECT_TRAIT_CONFIG_ID
+    else
+      configId = -1
+    end
+  elseif C_ClassTalents and C_ClassTalents.GetActiveConfigID then
+    local okId, cid = pcall(C_ClassTalents.GetActiveConfigID)
+    configId = okId and SafeNumber(cid) or nil
+  end
+
+  if not configId then return nil end
+  local okCfg, cfgInfo = pcall(C_Traits.GetConfigInfo, configId)
+  if not okCfg or type(cfgInfo) ~= "table" or IsSecret(cfgInfo) then return nil end
+  local treeIDs = cfgInfo.treeIDs
+  if type(treeIDs) ~= "table" or IsSecret(treeIDs) or #treeIDs == 0 then return nil end
+
+  local nodes = {}
+  local count = 0
+  for tIdx = 1, #treeIDs do
+    local treeId = SafeNumber(treeIDs[tIdx])
+    if treeId then
+      local okNodes, nodeIds = pcall(C_Traits.GetTreeNodes, treeId)
+      if okNodes and type(nodeIds) == "table" and not IsSecret(nodeIds) then
+        for i = 1, #nodeIds do
+          local nid = SafeNumber(nodeIds[i])
+          if nid then
+            local okInfo, nInfo = pcall(C_Traits.GetNodeInfo, configId, nid)
+            if okInfo and type(nInfo) == "table" and not IsSecret(nInfo) then
+              local rank = SafeNumber(nInfo.ranksPurchased)
+                or SafeNumber(nInfo.currentRank)
+                or SafeNumber(nInfo.activeRank)
+                or 0
+              if rank > 0 then
+                nodes[nid] = rank
+                count = count + 1
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+
+  if count == 0 then return nil end
+  return nodes
+end
+
+-- Specificity-weighted cosine similarity against FOREVER_TALENT_NODE_SPEC_SEED
+local function ClassifyTalentNodes(classFile, nodes)
+  if type(nodes) ~= "table" then return nil end
+  local classKey = NormalizeAlphaLower(classFile)
+  local classSeed = FOREVER_TALENT_NODE_SPEC_SEED[classKey]
+  if not classSeed then return nil end
+
+  local specCount = 0
+  local docFreq = {}
+  for _, centroid in pairs(classSeed) do
+    specCount = specCount + 1
+    for nid in pairs(centroid) do
+      docFreq[nid] = (docFreq[nid] or 0) + 1
+    end
+  end
+  if specCount == 0 then return nil end
+
+  local function weight(nid)
+    if specCount <= 1 then return 1 end
+    return 1 / (docFreq[nid] or 1)
+  end
+
+  local bestSpec, bestScore, secondScore = nil, -1, -1
+  for specName, centroid in pairs(classSeed) do
+    local dot, normCand, normProf = 0, 0, 0
+    for nid, rank in pairs(nodes) do
+      local w = weight(nid)
+      local wr = rank * w
+      normCand = normCand + (wr * wr)
+      local pv = centroid[nid]
+      if pv then dot = dot + (wr * (pv * w)) end
+    end
+    for nid, pv in pairs(centroid) do
+      local w = weight(nid)
+      local wp = pv * w
+      normProf = normProf + (wp * wp)
+    end
+    local sim = (normCand > 0 and normProf > 0) and (dot / (math.sqrt(normCand) * math.sqrt(normProf))) or 0
+    if sim > bestScore then
+      secondScore = bestScore
+      bestScore = sim
+      bestSpec = specName
+    elseif sim > secondScore then
+      secondScore = sim
+    end
+  end
+
+  if not bestSpec or bestScore < 0.55 then return nil end
+  if specCount > 1 and secondScore >= 0 and (bestScore - secondScore) < 0.08 then
+    return nil
+  end
+  return bestSpec
+end
+
+local function ResolveUnitSpecData(unit, isInspect, classFile)
+  local specName = nil
+  local rawSpecId = nil
+
+  if not isInspect and GetSpecialization and GetSpecializationInfo then
+    local ok, idx = pcall(GetSpecialization)
+    if ok and SafeNumber(idx) then
+      local ok2, sid, name = pcall(GetSpecializationInfo, idx)
+      if ok2 then
+        rawSpecId = SafeNumber(sid)
+        specName = SanitizeSpecName(name, classFile)
+      end
+    end
+  end
+
+  if GetInspectSpecialization then
+    local okS, sid = pcall(GetInspectSpecialization, unit)
+    local safeSid = okS and SafeNumber(sid) or nil
+    if safeSid and safeSid > 0 then
+      if not rawSpecId then rawSpecId = safeSid end
+      if not specName and GetSpecializationInfoByID then
+        local okInfo, _, sName = pcall(GetSpecializationInfoByID, safeSid)
+        if okInfo then
+          specName = SanitizeSpecName(sName, classFile)
+        end
+      end
+    end
+  end
+
+  local talentTabs, tabSpec = ReadTalentTabs(isInspect, classFile)
+  if not specName and tabSpec then
+    specName = tabSpec
+  end
+
+  local talentNodes = ReadTalentNodes(isInspect)
+  if not specName and talentNodes then
+    specName = ClassifyTalentNodes(classFile, talentNodes)
+  end
+
+  return {
+    spec = specName,
+    rawSpecId = rawSpecId,
+    talentTabs = talentTabs,
+    talentNodes = talentNodes,
+  }
+end
+
+-- ---------------------------------------------------------------------------
 -- Self weapon imbues, spec, and bag counts (OOC, player-only APIs)
 -- ---------------------------------------------------------------------------
 
-local function ReadSelfSpec()
-  if GetSpecialization and GetSpecializationInfo then
-    local ok, idx = pcall(GetSpecialization)
-    if ok and SafeNumber(idx) then
-      local ok2, _, name = pcall(GetSpecializationInfo, idx)
-      local specName = ok2 and SafeString(name) or nil
-      if specName then return specName end
-    end
+local function ReadSelfSpecData()
+  local classFile = nil
+  if UnitClass then
+    local okC, _, cFile = pcall(UnitClass, "player")
+    classFile = okC and SafeString(cFile) or nil
   end
-  if GetInspectSpecialization and GetSpecializationInfoByID then
-    local ok, specId = pcall(GetInspectSpecialization, "player")
-    if ok and SafeNumber(specId) and specId > 0 then
-      local ok2, _, name = pcall(GetSpecializationInfoByID, specId)
-      local specName = ok2 and SafeString(name) or nil
-      if specName then return specName end
-    end
-  end
-  return nil
+  return ResolveUnitSpecData("player", false, classFile)
 end
 
 local function ReadSelfWeaponImbues()
@@ -429,9 +800,13 @@ end
 local function CollectSelfTelemetry()
   local myName = StripRealm(UnitName and UnitName("player"))
   if not myName then return nil end
+  local specData = ReadSelfSpecData()
   local report = {
     name = myName,
-    spec = ReadSelfSpec(),
+    spec = specData.spec,
+    rawSpecId = specData.rawSpecId,
+    talentTabs = specData.talentTabs,
+    talentNodes = specData.talentNodes,
     imbues = ReadSelfWeaponImbues(),
     bagCounts = ReadSelfBagCounts(),
     gearEnchants = ReadSelfGearEnchants(),
@@ -445,6 +820,9 @@ local function CollectSelfTelemetry()
   }
   state.inspectCache[myName] = {
     spec = report.spec,
+    rawSpecId = report.rawSpecId,
+    talentTabs = report.talentTabs,
+    talentNodes = report.talentNodes,
     gearEnchants = report.gearEnchants,
     ts = report.ts,
   }
@@ -504,7 +882,7 @@ local function DecodeSelfReport(payload)
   end
 
   return {
-    spec = (spec ~= "") and spec or nil,
+    spec = SanitizeSpecName(spec, nil),
     imbues = { mh = decImbue(mhStr), oh = decImbue(ohStr) },
     bagCounts = bagCounts,
     ts = time(),
@@ -533,8 +911,49 @@ local function BroadcastSelfReport(force)
 end
 
 -- ---------------------------------------------------------------------------
--- Throttled OOC NotifyInspect queue (spec + permanent gear enchants)
+-- Throttled OOC NotifyInspect queue (spec + talents + permanent gear enchants)
+-- Includes backoff & retry cap for offline / out-of-range / CanInspect-fail units
 -- ---------------------------------------------------------------------------
+
+local function RecordInspectFailure(shortName, reason, wasInRange)
+  if not shortName then return end
+  local now = time()
+  local rec = state.inspectAttempts[shortName] or {
+    failCount = 0,
+    nextRetryTs = 0,
+    lastReason = nil,
+    lastAttemptTs = 0,
+    attemptedInRange = false,
+  }
+  rec.failCount = rec.failCount + 1
+  local delay = math.min(
+    INSPECT_FAIL_BACKOFF_MAX_SEC,
+    INSPECT_FAIL_BACKOFF_BASE_SEC * (2 ^ math.min(rec.failCount - 1, 3))
+  )
+  rec.nextRetryTs = now + delay
+  rec.lastReason = reason
+  rec.lastAttemptTs = now
+  if wasInRange then rec.attemptedInRange = true end
+  state.inspectAttempts[shortName] = rec
+end
+
+local function IsInspectBackedOff(shortName, now)
+  local rec = state.inspectAttempts[shortName]
+  if not rec then return false end
+  if now < (rec.nextRetryTs or 0) then return true end
+  if (rec.failCount or 0) >= MAX_INSPECT_RETRIES then
+    if (now - (rec.lastAttemptTs or 0)) < INSPECT_RETRY_RESET_SEC then
+      return true
+    end
+    -- Retry window elapsed; reset failure counter for a fresh pass
+    rec.failCount = 0
+  end
+  return false
+end
+
+local function ResetInspectBackoffs()
+  state.inspectAttempts = {}
+end
 
 local function EnqueueRaidInspects()
   if IsInCombat() or IsEncounterActive() then return end
@@ -552,9 +971,20 @@ local function EnqueueRaidInspects()
     local shortName = okName and StripRealm(rawName) or nil
     if shortName and shortName ~= myName and not queuedSet[shortName] then
       local cached = state.inspectCache[shortName]
-      if not cached or (now - cached.ts) > INSPECT_CACHE_TTL_SEC then
-        state.inspectQueue[#state.inspectQueue + 1] = { unit = unit, name = shortName }
-        queuedSet[shortName] = true
+      local needsInspect = (not cached) or ((now - cached.ts) > INSPECT_CACHE_TTL_SEC)
+      if needsInspect and not IsInspectBackedOff(shortName, now) then
+        local okConn, connected = pcall(UnitIsConnected, unit)
+        if not (okConn and SafeBool(connected)) then
+          RecordInspectFailure(shortName, "offline", false)
+        elseif CanInspect then
+          local okCan, canInsp = pcall(CanInspect, unit, false)
+          if okCan and SafeBool(canInsp) then
+            state.inspectQueue[#state.inspectQueue + 1] = { unit = unit, name = shortName }
+            queuedSet[shortName] = true
+          else
+            RecordInspectFailure(shortName, "out_of_range", false)
+          end
+        end
       end
     end
   end
@@ -562,23 +992,51 @@ end
 
 local function StepInspectQueue()
   if IsInCombat() or IsEncounterActive() then return end
-  if #state.inspectQueue == 0 then return end
   if not (NotifyInspect and CanInspect) then return end
 
-  local now = GetTime and GetTime() or time()
-  if (now - state.lastInspectRequestTs) < INSPECT_THROTTLE_SEC then return end
+  local nowMono = GetTime and GetTime() or time()
+
+  -- Recover if a prior NotifyInspect never received INSPECT_READY
+  if state.inspectPendingName and (nowMono - (state.inspectPendingSince or 0)) >= INSPECT_TIMEOUT_SEC then
+    RecordInspectFailure(state.inspectPendingName, "timeout", true)
+    state.inspectPendingUnit = nil
+    state.inspectPendingName = nil
+    state.inspectPendingSince = 0
+  end
+
+  if #state.inspectQueue == 0 then return end
+  if (nowMono - state.lastInspectRequestTs) < INSPECT_THROTTLE_SEC then return end
 
   while #state.inspectQueue > 0 do
     local nextItem = table.remove(state.inspectQueue, 1)
     local unit = nextItem.unit
+    local shortName = nextItem.name
     local okConn, connected = pcall(UnitIsConnected, unit)
-    local okCan, canInsp = pcall(CanInspect, unit, false)
-    if okConn and SafeBool(connected) and okCan and SafeBool(canInsp) then
-      state.inspectPendingUnit = unit
-      state.inspectPendingName = nextItem.name
-      state.lastInspectRequestTs = now
-      pcall(NotifyInspect, unit)
-      return
+    if not (okConn and SafeBool(connected)) then
+      RecordInspectFailure(shortName, "offline", false)
+    else
+      local okCan, canInsp = pcall(CanInspect, unit, false)
+      if okCan and SafeBool(canInsp) then
+        local rec = state.inspectAttempts[shortName] or {
+          failCount = 0,
+          nextRetryTs = 0,
+          lastReason = nil,
+          lastAttemptTs = 0,
+          attemptedInRange = false,
+        }
+        rec.attemptedInRange = true
+        rec.lastAttemptTs = time()
+        state.inspectAttempts[shortName] = rec
+
+        state.inspectPendingUnit = unit
+        state.inspectPendingName = shortName
+        state.inspectPendingSince = nowMono
+        state.lastInspectRequestTs = nowMono
+        pcall(NotifyInspect, unit)
+        return
+      else
+        RecordInspectFailure(shortName, "out_of_range", false)
+      end
     end
   end
 end
@@ -589,6 +1047,15 @@ local function ApplyInspectDataToSnapshot(snap, shortName, inspectData)
   if not p then return end
   if inspectData.spec and not p.spec then
     p.spec = inspectData.spec
+  end
+  if inspectData.rawSpecId and not p.rawSpecId then
+    p.rawSpecId = inspectData.rawSpecId
+  end
+  if inspectData.talentTabs and not p.talentTabs then
+    p.talentTabs = DeepCopy(inspectData.talentTabs)
+  end
+  if inspectData.talentNodes and not p.talentNodes then
+    p.talentNodes = DeepCopy(inspectData.talentNodes)
   end
   if inspectData.gearEnchants then
     p.gearEnchants = DeepCopy(inspectData.gearEnchants)
@@ -615,14 +1082,13 @@ local function HandleInspectReady(inspectGUID)
 
   if not matchedUnit or not matchedName then return end
 
-  local specName = nil
-  if GetInspectSpecialization and GetSpecializationInfoByID then
-    local okS, specId = pcall(GetInspectSpecialization, matchedUnit)
-    if okS and SafeNumber(specId) and specId > 0 then
-      local okInfo, _, sName = pcall(GetSpecializationInfoByID, specId)
-      specName = okInfo and SafeString(sName) or nil
-    end
+  local classFile = nil
+  if UnitClass then
+    local okC, _, cFile = pcall(UnitClass, matchedUnit)
+    classFile = okC and SafeString(cFile) or nil
   end
+
+  local specData = ResolveUnitSpecData(matchedUnit, true, classFile)
 
   local gearEnchants = {}
   if GetInventoryItemLink then
@@ -639,11 +1105,15 @@ local function HandleInspectReady(inspectGUID)
   end
 
   local entry = {
-    spec = specName,
+    spec = specData.spec,
+    rawSpecId = specData.rawSpecId,
+    talentTabs = specData.talentTabs,
+    talentNodes = specData.talentNodes,
     gearEnchants = gearEnchants,
     ts = time(),
   }
   state.inspectCache[matchedName] = entry
+  state.inspectAttempts[matchedName] = nil
 
   if state.latestOocSnapshot then
     ApplyInspectDataToSnapshot(state.latestOocSnapshot, matchedName, entry)
@@ -657,6 +1127,7 @@ local function HandleInspectReady(inspectGUID)
   end
   state.inspectPendingUnit = nil
   state.inspectPendingName = nil
+  state.inspectPendingSince = 0
 end
 
 -- ---------------------------------------------------------------------------
@@ -736,7 +1207,9 @@ local function CaptureOocSnapshot(trigger, meta)
   local partial = false
   local partialReasons = {}
   local groupSize = 0
-  local missingInspectCount = 0
+  local inspectPendingCount = 0
+  local inspectUnreachableCount = 0
+  local attemptedMissingCacheCount = 0
 
   for i = 1, #units do
     local unit = units[i]
@@ -762,16 +1235,31 @@ local function CaptureOocSnapshot(trigger, meta)
         end
 
         local insp = state.inspectCache[shortName]
+        local attempt = state.inspectAttempts[shortName]
         local peer = state.peerCache[shortName]
         local peerFresh = peer and ((now - peer.ts) <= PEER_CACHE_TTL_SEC) or false
-        local spec = (peerFresh and peer.spec) or (insp and insp.spec) or nil
-        if not spec then
-          missingInspectCount = missingInspectCount + 1
+        local spec = (peerFresh and SanitizeSpecName(peer.spec, classFile))
+          or (insp and SanitizeSpecName(insp.spec, classFile))
+          or nil
+
+        local hasInspectCache = (insp ~= nil)
+        if not hasInspectCache then
+          inspectPendingCount = inspectPendingCount + 1
+          if attempt and attempt.attemptedInRange then
+            attemptedMissingCacheCount = attemptedMissingCacheCount + 1
+          elseif attempt and (attempt.lastReason == "offline" or attempt.lastReason == "out_of_range") then
+            inspectUnreachableCount = inspectUnreachableCount + 1
+          end
+        elseif (now - insp.ts) > INSPECT_CACHE_TTL_SEC then
+          inspectPendingCount = inspectPendingCount + 1
         end
 
         players[shortName] = {
           class = classFile or "UNKNOWN",
           spec = spec,
+          rawSpecId = insp and insp.rawSpecId or nil,
+          talentTabs = insp and insp.talentTabs and DeepCopy(insp.talentTabs) or nil,
+          talentNodes = insp and insp.talentNodes and DeepCopy(insp.talentNodes) or nil,
           auras = auras or {},
           aurasPartial = aurasPartial and true or false,
           gearEnchants = insp and DeepCopy(insp.gearEnchants) or {},
@@ -783,7 +1271,9 @@ local function CaptureOocSnapshot(trigger, meta)
     end
   end
 
-  if missingInspectCount > 0 or #state.inspectQueue > 0 then
+  -- Only flag inspect_queue_incomplete when players actually attempted in-range still lack
+  -- cached spec/gear data; routine queue lag with existing cache is informational only.
+  if attemptedMissingCacheCount > 0 then
     partial = true
     AddPartialReason(partialReasons, "inspect_queue_incomplete")
   end
@@ -804,6 +1294,9 @@ local function CaptureOocSnapshot(trigger, meta)
     encounterName = meta and meta.encounterName or nil,
     zoneName = zoneName,
     groupSize = groupSize,
+    inspectQueuePending = #state.inspectQueue,
+    inspectPendingCount = inspectPendingCount,
+    inspectUnreachableCount = inspectUnreachableCount,
     partial = partial,
     partialReasons = partialReasons,
     players = players,
@@ -847,10 +1340,8 @@ local function FreezePullSnapshot(trigger, encounterId, encounterName, groupSize
     base.snapshotAgeSec = math.max(0, now - (base.ts or now))
     base.ts = now
     base.raidNight = ComputeRaidNight(now)
-    if #state.inspectQueue > 0 then
-      base.partial = true
-      AddPartialReason(base.partialReasons, "inspect_queue_incomplete")
-    end
+    -- Report queue lag as informational without forcing partial=true when cached data exists
+    base.inspectQueuePending = #state.inspectQueue
   end
 
   if encounterId then base.encounterId = encounterId end
@@ -993,6 +1484,7 @@ local function HandleReadyCheck(initiator)
   local initSecret = (initiator ~= nil) and (safeInit == nil)
 
   if not IsAurasRestricted() then
+    ResetInspectBackoffs()
     BroadcastSelfReport(true)
     EnqueueRaidInspects()
     StepInspectQueue()
@@ -1064,6 +1556,9 @@ local function HandleReadyCheckFinished(preempted)
       state.activeReadyCheckSnap.partial = fresh.partial
       state.activeReadyCheckSnap.partialReasons = DeepCopy(fresh.partialReasons)
       state.activeReadyCheckSnap.groupSize = fresh.groupSize
+      state.activeReadyCheckSnap.inspectQueuePending = fresh.inspectQueuePending
+      state.activeReadyCheckSnap.inspectPendingCount = fresh.inspectPendingCount
+      state.activeReadyCheckSnap.inspectUnreachableCount = fresh.inspectUnreachableCount
     end
   end
 
@@ -1202,14 +1697,20 @@ SlashCmdList["BFFSRAIDSNAPSHOT"] = function(rawMsg)
     for _ in pairs(state.peerCache) do peerCount = peerCount + 1 end
     local inspCount = 0
     for _ in pairs(state.inspectCache) do inspCount = inspCount + 1 end
+    local backedOffCount = 0
+    local nowSec = time()
+    for name in pairs(state.inspectAttempts) do
+      if IsInspectBackedOff(name, nowSec) then backedOffCount = backedOffCount + 1 end
+    end
     Print(string.format(
-      "v%s | snapshots=%d/%d | restricted=%s | inspectQueue=%d (cached=%d) | addonPeers=%d | last=%s",
+      "v%s | snapshots=%d/%d | restricted=%s | inspectQueue=%d (cached=%d, backedOff=%d) | addonPeers=%d | last=%s",
       ADDON_VERSION,
       #snaps,
       BFFSRaidSnapshotDB.maxSnapshots or MAX_SNAPSHOTS,
       tostring(IsAurasRestricted()),
       #state.inspectQueue,
       inspCount,
+      backedOffCount,
       peerCount,
       last and (tostring(last.trigger) .. " @" .. tostring(last.raidNight) .. " (" .. tostring(last.groupSize) .. "p)") or "none"
     ))
