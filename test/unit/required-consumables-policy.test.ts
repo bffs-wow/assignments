@@ -529,3 +529,17 @@ test('T25: publishRequiredConsumablesPolicy creates tab, applies idempotent dark
   const pureB = buildRequiredConsumablesFormatRequests(tabs[2], layout);
   assert.deepEqual(pureA, pureB);
 });
+
+test('T33: mergeExistingRequiredTabEdits dedupes officer any-2%-crit elixir against derived same requirement', () => {
+  const base = deriveRequiredConsumablesPolicy([
+    ['Class', 'Spec', 'Role', 'Section', 'Type/Effect', 'Item', 'Tier (Primary/Alternative)', 'Notes (limit/cooldown)', 'Guild Expectation'],
+    ['Mage', 'All', 'DPS', 'Elixirs', 'Spell Crit', 'Elixir of the Mongoose/Any 2% Crit', 'Primary', 'Limit: 1', 'Required'],
+  ]);
+  const existing = [
+    ['Class', 'Spec', 'Role', 'Flask', 'Elixirs', 'Weapon Buff', 'Food', 'Potions', 'Resource Recovery', 'Special'],
+    ['Mage', 'All', 'DPS', '—', 'Elixir of the Mongoose/ Any 2% crit', '—', '—', '—', '—', '—'],
+  ];
+  const merged = mergeExistingRequiredTabEdits(base, existing);
+  const elixirs = merged.specs['Mage/All'].elixirs.map(e => e.item);
+  assert.equal(elixirs.filter(i => /2%\s*crit|any 2%/i.test(i)).length, 1);
+});

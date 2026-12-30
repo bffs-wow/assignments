@@ -755,6 +755,11 @@ function parseWeaponBuffCell(raw: string): PolicyItemGroup | null {
  *   - Newly derived updates from `All Consumables` (e.g. Warlock gaining `Wizard Oil`
  *     alongside `Major Spellstone`) still flow through automatically.
  */
+/** True for any label meaning "any 2% crit elixir" (Mongoose/Owl/Sages/etc.). */
+function isAny2PctCritElixirItem(item: string): boolean {
+  return /any\s*2%\s*crit|mongoose\s*\/\s*any\s*2%/i.test(item);
+}
+
 export function mergeExistingRequiredTabEdits(
   derived: RequiredConsumablesPolicyDocument,
   existingSheetRows: readonly (readonly unknown[])[],
@@ -868,7 +873,8 @@ export function mergeExistingRequiredTabEdits(
       if (!target) continue;
       for (const item of row.elixirs) {
         const already = target.elixirs.some(e => e.item.toLowerCase() === item.toLowerCase());
-        if (!already) {
+        const duplicateAny2Pct = isAny2PctCritElixirItem(item) && target.elixirs.some(e => isAny2PctCritElixirItem(e.item));
+        if (!already && !duplicateAny2Pct) {
           target.elixirs.push({
             item,
             types: [],
