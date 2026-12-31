@@ -75,7 +75,11 @@ node scripts/import-addon-snapshots.mjs --wow-dir "/mnt/c/Program Files (x86)/Wo
 # Filter to a single raid night
 node scripts/import-addon-snapshots.mjs --file BFFSRaidSnapshot.lua --night 2026-12-28
 
-# Verify parser & policy rules against the bundled fixture
+# Enrich addon players with authoritative WCL spec/role from a specific night's JSONL
+# (auto-checks .cache/cli/snapshots/<raidNight>.jsonl by default; pass --no-wcl-enrich to disable)
+node scripts/import-addon-snapshots.mjs --file BFFSRaidSnapshot.lua --wcl-snapshots .cache/cli/snapshots/2026-12-29.jsonl
+
+# Verify parser, talent/WCL spec resolution, and policy rules against the bundled fixture
 node scripts/import-addon-snapshots.mjs --self-check
 ```
 
@@ -86,6 +90,8 @@ node scripts/import-addon-snapshots.mjs --self-check
   - **Enforced pre-pull checks:** Tank Flask (or policy-required flask), Elixirs, Stat Food (`1243969 Well Fed XP Boost` is explicitly excluded), and Weapon Imbues (only when `reported = true`).
   - **Informational only (T29 #119):** Potions and Resource Recovery items (Demonic/Dark Runes, Thistle Tea, Healthstones) carried in bags are displayed for visibility only and **never** counted as violations.
   - **Secret / partial safety:** Any player whose auras hit a Midnight/Forever secret-value boundary (`aurasPartial = true`) is marked `[PARTIAL]` with zero false missing-consumable flags.
+  - **Spec & role resolution (T32):** WoW: Forever's `GetInspectSpecialization` / `GetSpecializationInfo` return class names (`Paladin`, `Druid`, `Warrior`, etc.) instead of spec names. The addon rejects class-only names and falls back to `GetTalentTabInfo` + `C_Traits` node capture (`talentNodes` / `talentTabs` + `rawSpecId`). The importer further resolves specs via the Forever talent-node seed and optional WCL snapshot enrichment (`--wcl-snapshots <path>` or auto `.cache/cli/snapshots/<raidNight>.jsonl`, matching exact name then class-filtered first token). Any unresolved or ambiguous player is explicitly flagged `[UNRESOLVED]` (`role: unknown`) rather than silently defaulting to `dps`.
+  - **Inspect queue lag vs `partial`:** Out-of-range / offline `CanInspect` failures back off exponentially (30s–120s, capped retries) instead of churning the queue. Queue lag is recorded separately as informational metadata (`inspectQueuePending`, `inspectPendingCount`, `inspectUnreachableCount`); `snapshot.partial` is only set for real data gaps (`aurasPartial`, `secret_unit_name`, or players attempted in-range who still lack cached inspect data).
 
 ---
 
@@ -93,4 +99,4 @@ node scripts/import-addon-snapshots.mjs --self-check
 
 - **No in-combat tracking:** Midnight / Forever secret-value restrictions block in-combat aura, CLEU, and addon-chat reads. Use the weekly WCL pipeline (`npm run cli -- discover` → `extract` → `improve`) for in-combat analysis.
 - **Weapon imbues are player-only in WoW:** Without the optional guild-wide addon install, other raiders' oils/stones/poisons are marked `unreported` (WCL `CombatantInfo` still captures temporary enchants post-raid).
-- **Inspect throttling:** `NotifyInspect` is server-throttled (`1.25s` per player). Joining the raid ~30 seconds before the first ready check lets the OOC cache fill cleanly; incomplete inspects are flagged as `partial`.
+- **Inspect throttling & Forever spec APIs:** `NotifyInspect` is server-throttled (`1.25s` per player) and Forever's inspect specialization IDs are class-level constants. Joining the raid ~30 seconds before the first ready check lets OOC talent/gear inspects populate; running the importer alongside `.cache/cli/snapshots/<raidNight>.jsonl` provides authoritative WCL spec/role enrichment for any uninspected or legacy v0.1.0 snapshots.

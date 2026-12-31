@@ -448,6 +448,480 @@ const DEFAULT_ROLE_BY_CLASS_SPEC = Object.freeze({
   'druid:restoration': 'healer',
 });
 
+/**
+ * Class names returned by WoW: Forever's GetInspectSpecialization / GetSpecializationInfo
+ * instead of actual spec names (Issue #126 / T32). Never accept these as specs.
+ */
+export const CLASS_ONLY_NAMES = new Set([
+  'warrior',
+  'paladin',
+  'hunter',
+  'rogue',
+  'priest',
+  'shaman',
+  'mage',
+  'warlock',
+  'druid',
+  'deathknight',
+  'monk',
+  'demonhunter',
+  'evoker',
+]);
+
+/**
+ * WoW: Forever Phase 1 `nodeID -> weight` centroids (synced with
+ * `src/performance/talent-tree.ts` `FOREVER_TALENT_NODE_SPEC_SEED`).
+ */
+export const FOREVER_TALENT_NODE_SPEC_SEED = Object.freeze({
+  hunter: {
+    Marksmanship: {
+      104960: 5, 104996: 5, 104997: 1, 104998: 5, 104999: 2, 105001: 2,
+      105002: 5, 105004: 1, 105005: 2, 105006: 4, 105007: 1, 105008: 5,
+      105009: 5, 105011: 5, 110870: 3,
+    },
+    Survival: {
+      104960: 5, 104966: 1, 104969: 5, 104975: 2, 104976: 3, 104981: 1,
+      104983: 1, 104985: 2, 104987: 3, 104991: 2, 104993: 2, 104995: 3,
+      104996: 5, 105008: 5, 105011: 5, 110860: 1, 110861: 5,
+    },
+  },
+  druid: {
+    Balance: {
+      104917: 2, 104920: 3, 104922: 5, 104923: 5, 104924: 5, 104925: 3,
+      104927: 2, 104928: 1, 104929: 2, 104930: 1, 104931: 2, 104932: 5,
+      104934: 1, 104935: 3, 104936: 5, 104937: 1, 104957: 5, 104958: 1,
+    },
+    Feral: {
+      104922: 5, 104924: 3, 104938: 5, 104940: 3, 104942: 2, 104943: 2,
+      104944: 1, 104945: 3, 104946: 2, 104947: 2, 104948: 2, 104950: 2,
+      104951: 1, 104952: 3, 104953: 5, 104954: 2, 104955: 1, 104958: 5,
+      113563: 1,
+    },
+    Restoration: {
+      104910: 1, 104911: 3, 104912: 1, 104913: 5, 104914: 3, 104915: 1,
+      104916: 5, 104918: 1, 104920: 3, 104921: 1, 104922: 5, 104924: 5,
+      104925: 2, 104927: 2, 104928: 1, 104929: 2, 104957: 5, 104958: 5,
+    },
+  },
+  paladin: {
+    Holy: {
+      105320: 1, 105321: 5, 105323: 1, 105324: 2, 105325: 1, 105327: 1,
+      105329: 5, 105330: 1, 105332: 5, 105333: 3, 105335: 5, 105632: 2,
+      105699: 2, 105701: 3, 105703: 3, 105706: 5, 110871: 2, 110873: 2,
+      113631: 2,
+    },
+    Protection: {
+      105625: 1, 105626: 5, 105627: 5, 105628: 1, 105630: 3, 105632: 2,
+      105634: 3, 105636: 5, 105638: 3, 105699: 2, 105700: 1, 105701: 3,
+      105703: 3, 105705: 2, 105707: 5, 110874: 2, 110875: 1, 110878: 1,
+      110879: 3,
+    },
+    Retribution: {
+      105331: 1, 105332: 5, 105334: 5, 105638: 3, 105692: 1, 105693: 3,
+      105694: 1, 105696: 1, 105697: 3, 105699: 2, 105700: 1, 105701: 3,
+      105703: 3, 105704: 2, 105705: 2, 105706: 5, 110882: 5, 113630: 5,
+    },
+  },
+  priest: {
+    Holy: {
+      105837: 5, 105842: 1, 105843: 3, 105844: 1, 105846: 2, 105848: 1,
+      105849: 5, 105851: 1, 105852: 3, 105853: 5, 105854: 1, 105855: 1,
+      105856: 1, 105858: 3, 105860: 3, 105863: 4, 105866: 3, 105867: 1,
+      110855: 5,
+    },
+    Shadow: {
+      105817: 1, 105818: 5, 105819: 2, 105820: 1, 105821: 3, 105823: 5,
+      105824: 1, 105825: 2, 105826: 1, 105829: 2, 105830: 2, 105831: 5,
+      105837: 4, 105843: 3, 105844: 1, 105848: 2, 105849: 5, 105867: 2,
+      110851: 5, 110854: 1,
+    },
+  },
+  shaman: {
+    Elemental: {
+      104728: 1, 104729: 5, 104732: 1, 104734: 3, 104735: 5, 104736: 1,
+      104753: 4, 104758: 1, 104759: 3, 104760: 1, 104762: 1, 104763: 3,
+      104764: 2, 104766: 5, 104768: 1, 104770: 3, 104771: 3, 104772: 5,
+      104773: 3,
+    },
+    Enhancement: {
+      104740: 1, 104741: 5, 104742: 2, 104743: 1, 104744: 2, 104745: 1,
+      104747: 5, 104749: 1, 104750: 2, 104752: 2, 104753: 5, 104755: 3,
+      104756: 4, 104764: 2, 104767: 3, 104768: 1, 104769: 3, 104770: 3,
+      104772: 5,
+    },
+    Restoration: {
+      104724: 1, 104725: 5, 104726: 1, 104727: 3, 104728: 1, 104729: 4,
+      104731: 3, 104732: 1, 104733: 3, 104734: 3, 104737: 1, 104738: 5,
+      104739: 3, 104749: 1, 104752: 2, 104753: 5, 104754: 2, 104755: 2,
+      104756: 5, 104757: 1,
+    },
+  },
+  warrior: {
+    Arms: {
+      105932: 2, 105937: 5, 105938: 5, 105939: 5, 105941: 1, 105944: 5,
+      105945: 1, 105947: 2, 105948: 3, 105949: 1, 105950: 3, 105951: 1,
+      105952: 2, 105954: 3, 105956: 3, 105958: 3, 105974: 2, 110524: 2,
+      110858: 2,
+    },
+    Fury: {
+      105927: 1, 105928: 3, 105930: 1, 105931: 4, 105932: 2, 105933: 5,
+      105937: 5, 105939: 5, 105947: 2, 105950: 3, 105951: 1, 105952: 2,
+      105953: 3, 105954: 3, 105956: 3, 105958: 3, 105977: 2, 105978: 2,
+      113636: 1,
+    },
+    Protection: {
+      105931: 5, 105937: 5, 105939: 5, 105957: 4, 105959: 1, 105961: 3,
+      105962: 5, 105964: 2, 105965: 1, 105966: 1, 105969: 3, 105970: 1,
+      105971: 2, 105975: 5, 105976: 5, 110856: 3,
+    },
+  },
+  mage: {
+    Arcane: {
+      105778: 3, 105786: 1, 105790: 1, 105794: 4, 105795: 3, 105796: 5,
+      105797: 2, 105798: 1, 105799: 3, 105800: 5, 105801: 1, 105803: 3,
+      105806: 1, 105807: 3, 105809: 2, 105810: 5, 105812: 2, 105813: 5,
+      113627: 1,
+    },
+  },
+  rogue: {
+    Combat: {
+      105708: 3, 105714: 1, 105715: 1, 105716: 2, 105720: 2, 105721: 3,
+      105722: 5, 105726: 2, 105727: 4, 105728: 1, 105730: 3, 105732: 2,
+      105736: 2, 105737: 3, 105739: 3, 105740: 5, 105741: 2, 105759: 2,
+      108100: 1, 113635: 2,
+    },
+  },
+  warlock: {
+    Affliction: {
+      105889: 5, 105900: 1, 105902: 2, 105903: 3, 105907: 5, 105909: 1,
+      105910: 5, 105911: 3, 105912: 1, 105914: 2, 105916: 1, 105917: 3,
+      105919: 2, 105921: 2, 105924: 5, 105925: 5, 110876: 5,
+    },
+  },
+});
+
+function normalizeAlphaLower(str) {
+  return String(str ?? '').toLowerCase().replace(/[^a-z]/g, '');
+}
+
+/** Reject empty, unknown, or class-only spec strings (e.g. "Paladin", "Warrior"). */
+export function sanitizeSpecName(specName, className) {
+  if (typeof specName !== 'string') return null;
+  let clean = specName.trim();
+  if (!clean) return null;
+  if (clean === 'Feral Combat') clean = 'Feral';
+  const norm = normalizeAlphaLower(clean);
+  if (!norm || norm === 'unknown') return null;
+  if (CLASS_ONLY_NAMES.has(norm)) return null;
+  const clsNorm = normalizeAlphaLower(className);
+  if (clsNorm && norm === clsNorm) return null;
+  return clean;
+}
+
+/** Derive spec from Classic/Wrath-style `talentTabs` (`[{ name, points }]`). */
+export function classifyTalentTabs(className, talentTabs) {
+  const entries = Array.isArray(talentTabs)
+    ? talentTabs
+    : (talentTabs && typeof talentTabs === 'object' ? Object.values(talentTabs) : []);
+  let bestName = null;
+  let bestPts = 0;
+  let tie = false;
+
+  for (const tab of entries) {
+    if (!tab || typeof tab !== 'object') continue;
+    const pts = Number(tab.points ?? 0);
+    if (!Number.isFinite(pts) || pts <= 0) continue;
+    if (pts > bestPts) {
+      bestPts = pts;
+      bestName = tab.name;
+      tie = false;
+    } else if (pts === bestPts) {
+      tie = true;
+    }
+  }
+  if (tie || bestPts <= 0) return null;
+  return sanitizeSpecName(bestName, className);
+}
+
+/** Derive spec from Forever `C_Traits` `talentNodes` (`{ [nodeId]: rank }`) via cosine similarity. */
+export function classifyTalentNodes(className, talentNodes) {
+  if (!talentNodes || typeof talentNodes !== 'object') return null;
+  const classKey = normalizeAlphaLower(className);
+  const classSeed = FOREVER_TALENT_NODE_SPEC_SEED[classKey];
+  if (!classSeed) return null;
+
+  const candidate = new Map();
+  for (const [k, v] of Object.entries(talentNodes)) {
+    const nid = Number(k);
+    const rank = Number(v);
+    if (Number.isInteger(nid) && nid > 0 && Number.isFinite(rank) && rank > 0) {
+      candidate.set(nid, rank);
+    }
+  }
+  if (candidate.size === 0) return null;
+
+  const specs = Object.keys(classSeed).sort();
+  if (specs.length === 0) return null;
+
+  const docFreq = new Map();
+  for (const spec of specs) {
+    for (const nidStr of Object.keys(classSeed[spec])) {
+      const nid = Number(nidStr);
+      docFreq.set(nid, (docFreq.get(nid) ?? 0) + 1);
+    }
+  }
+  const weight = (nid) => (specs.length > 1 ? 1 / (docFreq.get(nid) ?? 1) : 1);
+
+  const ranked = [];
+  for (const spec of specs) {
+    const centroid = classSeed[spec];
+    let dot = 0;
+    let normCand = 0;
+    let normProf = 0;
+    for (const [nid, rank] of candidate.entries()) {
+      const w = weight(nid);
+      const wr = rank * w;
+      normCand += wr * wr;
+      const pv = centroid[nid];
+      if (pv !== undefined) dot += wr * (pv * w);
+    }
+    for (const [nidStr, pv] of Object.entries(centroid)) {
+      const w = weight(Number(nidStr));
+      const wp = pv * w;
+      normProf += wp * wp;
+    }
+    const sim = normCand > 0 && normProf > 0 ? dot / (Math.sqrt(normCand) * Math.sqrt(normProf)) : 0;
+    ranked.push({ spec, score: Math.round(sim * 1000) / 1000 });
+  }
+
+  ranked.sort((a, b) => (b.score - a.score) || a.spec.localeCompare(b.spec));
+  const best = ranked[0];
+  const second = ranked[1];
+  const margin = second ? Math.round((best.score - second.score) * 1000) / 1000 : best.score;
+  if (!best || best.score < 0.55) return null;
+  if (second && margin < 0.08) return null;
+  return best.spec;
+}
+
+// ---------------------------------------------------------------------------
+// WCL Snapshot Spec Enrichment (.cache/cli/snapshots/<raidNight>.jsonl)
+// ---------------------------------------------------------------------------
+
+function normalizeFullNameKey(name) {
+  return String(name ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function firstNameToken(name) {
+  const norm = normalizeFullNameKey(name);
+  if (!norm) return '';
+  return norm.split(' ')[0];
+}
+
+function normalizeWclRole(rawRole, className, specName) {
+  const r = String(rawRole ?? '').trim().toLowerCase();
+  if (r === 'tank' || r === 'healer' || r === 'dps') return r;
+  const clsSlug = normalizeSlug(className);
+  const specSlug = normalizeSlug(specName);
+  if (clsSlug && specSlug) {
+    if (DEFAULT_ROLE_BY_CLASS_SPEC[`${clsSlug}:${specSlug}`]) {
+      return DEFAULT_ROLE_BY_CLASS_SPEC[`${clsSlug}:${specSlug}`];
+    }
+    return 'dps';
+  }
+  return null;
+}
+
+/**
+ * Load a WCL snapshots JSONL file (`src/performance/snapshot-store.ts` format)
+ * and build a safe lookup index by exact full name and first name token.
+ */
+export function loadWclSnapshotsIndex(jsonlPath) {
+  const resolved = path.resolve(jsonlPath);
+  if (!fs.existsSync(resolved)) {
+    throw new Error(`WCL snapshots file not found: ${resolved}`);
+  }
+  const raw = fs.readFileSync(resolved, 'utf8');
+  const lines = raw.split('\n');
+
+  // Aggregate observations per exact normalized WCL raider name
+  const perRaider = new Map();
+  let rowCount = 0;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    let row;
+    try {
+      row = JSON.parse(line);
+    } catch (err) {
+      throw new Error(`Invalid JSON in WCL snapshots ${path.basename(resolved)} line ${i + 1}: ${err.message}`);
+    }
+    rowCount += 1;
+    const raider = row?.raider;
+    if (!raider || typeof raider.name !== 'string' || !raider.name.trim()) continue;
+
+    const exactKey = normalizeFullNameKey(raider.name);
+    const className = typeof raider.className === 'string' && raider.className.trim() ? raider.className.trim() : null;
+    const cleanSpec = sanitizeSpecName(raider.specName, className);
+    const role = normalizeWclRole(raider.role, className, cleanSpec);
+
+    let acc = perRaider.get(exactKey);
+    if (!acc) {
+      acc = {
+        name: raider.name.trim(),
+        exactKey,
+        firstToken: firstNameToken(raider.name),
+        className,
+        specCounts: new Map(),
+        roleCounts: new Map(),
+        lastSpec: null,
+        lastRole: null,
+      };
+      perRaider.set(exactKey, acc);
+    }
+    if (className && !acc.className) acc.className = className;
+    if (cleanSpec) {
+      acc.specCounts.set(cleanSpec, (acc.specCounts.get(cleanSpec) ?? 0) + 1);
+      acc.lastSpec = cleanSpec;
+    }
+    if (role) {
+      acc.roleCounts.set(role, (acc.roleCounts.get(role) ?? 0) + 1);
+      acc.lastRole = role;
+    }
+  }
+
+  const pickDominant = (counts, fallback) => {
+    let best = fallback;
+    let bestCount = -1;
+    for (const [k, c] of counts.entries()) {
+      if (c > bestCount) {
+        bestCount = c;
+        best = k;
+      }
+    }
+    return best;
+  };
+
+  const byExact = new Map();
+  const byFirstToken = new Map();
+
+  for (const acc of perRaider.values()) {
+    const dominantSpec = pickDominant(acc.specCounts, acc.lastSpec);
+    const dominantRole = pickDominant(acc.roleCounts, acc.lastRole)
+      ?? normalizeWclRole(null, acc.className, dominantSpec);
+    const entry = {
+      name: acc.name,
+      className: acc.className,
+      specName: dominantSpec,
+      role: dominantRole,
+    };
+    byExact.set(acc.exactKey, entry);
+    if (acc.firstToken) {
+      const list = byFirstToken.get(acc.firstToken) ?? [];
+      list.push(entry);
+      byFirstToken.set(acc.firstToken, list);
+    }
+  }
+
+  return {
+    sourcePath: resolved,
+    rowCount,
+    raiderCount: byExact.size,
+    byExact,
+    byFirstToken,
+  };
+}
+
+/**
+ * Safely match an addon player against a WCL snapshots index.
+ * Prefers exact full-name match; falls back to first-token match narrowed by class,
+ * explicitly reporting ambiguous or missing matches instead of guessing.
+ */
+export function matchPlayerInWclIndex(playerName, className, wclIndex) {
+  if (!wclIndex) return { status: 'no_index', entry: null, matchedBy: null, candidates: [], reason: 'no_wcl_index' };
+  const exactKey = normalizeFullNameKey(playerName);
+  const addonCls = normalizeAlphaLower(className);
+  const hasKnownAddonClass = Boolean(addonCls && addonCls !== 'unknown');
+
+  const exact = wclIndex.byExact.get(exactKey);
+  if (exact) {
+    if (hasKnownAddonClass && exact.className && normalizeAlphaLower(exact.className) !== addonCls) {
+      return {
+        status: 'unresolved',
+        entry: null,
+        matchedBy: null,
+        candidates: [exact.name],
+        reason: 'class_mismatch',
+      };
+    }
+    if (!exact.specName) {
+      return {
+        status: 'unresolved',
+        entry: null,
+        matchedBy: 'exact',
+        candidates: [exact.name],
+        reason: 'wcl_spec_missing',
+      };
+    }
+    return {
+      status: 'matched',
+      entry: exact,
+      matchedBy: 'exact',
+      candidates: [exact.name],
+      reason: null,
+    };
+  }
+
+  const tok = firstNameToken(playerName);
+  const rawMatches = tok ? (wclIndex.byFirstToken.get(tok) ?? []) : [];
+  if (rawMatches.length === 0) {
+    return { status: 'unresolved', entry: null, matchedBy: null, candidates: [], reason: 'not_in_wcl' };
+  }
+
+  const classMatches = hasKnownAddonClass
+    ? rawMatches.filter((m) => !m.className || normalizeAlphaLower(m.className) === addonCls)
+    : rawMatches;
+
+  if (classMatches.length === 0) {
+    return {
+      status: 'unresolved',
+      entry: null,
+      matchedBy: null,
+      candidates: rawMatches.map((m) => m.name).sort(),
+      reason: 'class_mismatch',
+    };
+  }
+
+  if (classMatches.length > 1) {
+    return {
+      status: 'ambiguous',
+      entry: null,
+      matchedBy: null,
+      candidates: classMatches.map((m) => m.name).sort(),
+      reason: 'ambiguous_first_token',
+    };
+  }
+
+  const only = classMatches[0];
+  if (!only.specName) {
+    return {
+      status: 'unresolved',
+      entry: null,
+      matchedBy: 'first-token',
+      candidates: [only.name],
+      reason: 'wcl_spec_missing',
+    };
+  }
+
+  return {
+    status: 'matched',
+    entry: only,
+    matchedBy: 'first-token',
+    candidates: [only.name],
+    reason: null,
+  };
+}
+
 export function loadConsumablesPolicy(options = {}) {
   const repoRoot = options.repoRoot ?? REPO_ROOT;
   const consumablesPolicyPath = options.policyPath
@@ -484,12 +958,13 @@ export function loadConsumablesPolicy(options = {}) {
 
 /**
  * Resolve pre-pull consumable requirements for a given class + spec.
+ * Hardened against class-only / unknown specs (Issue #126 / T32): NEVER emits bogus
+ * `paladin:paladin` policy keys and NEVER silently defaults unresolved specs to `dps`.
  * Potions and Resource Recovery are ALWAYS informational per T29 (#119).
  */
-export function resolveSpecPrePullRequirements(loadedPolicy, className, specName) {
+export function resolveSpecPrePullRequirements(loadedPolicy, className, specName, roleHint = null) {
   const clsSlug = normalizeSlug(className);
-  const specSlug = normalizeSlug(specName);
-  const stdKey = clsSlug && specSlug ? `${clsSlug}:${specSlug}` : '';
+  const cleanSpec = sanitizeSpecName(specName, className);
 
   const baselineCtx = loadedPolicy.basePolicy?.contexts?.[loadedPolicy.basePolicy?.defaultContext ?? 'baseline'];
   const flaskRequiredRoles = new Set(baselineCtx?.flaskPolicy?.requiredRoles ?? ['tank']);
@@ -497,21 +972,50 @@ export function resolveSpecPrePullRequirements(loadedPolicy, className, specName
   const baselineFoodRequired = baselineCtx?.consumableRequirements?.foodRequired ?? true;
   const baselineWeaponRequired = baselineCtx?.consumableRequirements?.weaponBuffRequiredWhenApplicable ?? true;
 
+  // Hard guard: class-only or missing spec MUST stay unresolved (never silently default to dps)
+  if (!cleanSpec) {
+    return {
+      policyKey: `${clsSlug || 'unknown'}:unresolved`,
+      role: 'unknown',
+      unresolvedSpec: true,
+      source: 'unresolved',
+      flaskRequired: false,
+      flaskExamples: [],
+      minElixirs: baselineMinElixirs,
+      elixirExamples: ['role elixir'],
+      foodRequired: baselineFoodRequired,
+      foodExamples: ['Feast / Stat Food'],
+      weaponBuffApplicable: false,
+      weaponBuffExamples: [],
+    };
+  }
+
+  // Disambiguate Druid Feral into Feral Tank vs Feral DPS when roleHint is available
+  let effectiveSpec = cleanSpec;
+  if (clsSlug === 'druid' && normalizeSlug(cleanSpec) === 'feral') {
+    if (roleHint === 'tank') effectiveSpec = 'Feral Tank';
+    else if (roleHint === 'dps') effectiveSpec = 'Feral DPS';
+  }
+
+  const specSlug = normalizeSlug(effectiveSpec);
+  const stdKey = clsSlug && specSlug ? `${clsSlug}:${specSlug}` : '';
+
   // 1. Prefer `forever-consumables-policy.json` when available
   const cp = loadedPolicy.consumablesPolicy;
   if (cp && cp.specs) {
     let policyKey = null;
     if (stdKey && cp.aliasMap?.[stdKey]) {
       policyKey = cp.aliasMap[stdKey];
-    } else if (className && specName) {
+    } else if (className && effectiveSpec) {
       const capClass = className[0].toUpperCase() + className.slice(1).toLowerCase();
-      const capSpec = specName;
-      policyKey = cp.wclAliasMap?.[`${capClass}/${capSpec}`] ?? cp.wclAliasMap?.[`${capClass}/All`] ?? null;
+      policyKey = cp.wclAliasMap?.[`${capClass}/${effectiveSpec}`]
+        ?? cp.wclAliasMap?.[`${capClass}/All`]
+        ?? null;
     }
 
     const specEntry = policyKey ? cp.specs[policyKey] : null;
     if (specEntry) {
-      const role = String(specEntry.role ?? 'dps').toLowerCase();
+      const role = String(specEntry.role ?? roleHint ?? 'dps').toLowerCase();
       const flaskItems = specEntry.flask?.items ?? [];
       const elixirItems = (specEntry.elixirs ?? []).map((e) => e.item).filter(Boolean);
       const weaponItems = specEntry.weaponBuff?.items ?? [];
@@ -519,6 +1023,7 @@ export function resolveSpecPrePullRequirements(loadedPolicy, className, specName
       return {
         policyKey,
         role,
+        unresolvedSpec: false,
         source: 'forever-consumables-policy',
         flaskRequired: flaskItems.length > 0 || flaskRequiredRoles.has(role),
         flaskExamples: flaskItems.length > 0 ? flaskItems : ['Flask of the Titans'],
@@ -534,15 +1039,34 @@ export function resolveSpecPrePullRequirements(loadedPolicy, className, specName
 
   // 2. Fallback to `forever-standards.json` + `forever-policy.json`
   const stdSpec = stdKey ? loadedPolicy.standards?.specs?.[stdKey] : null;
-  const role = stdSpec?.role ?? DEFAULT_ROLE_BY_CLASS_SPEC[stdKey] ?? 'dps';
+  if (!stdSpec && !DEFAULT_ROLE_BY_CLASS_SPEC[stdKey] && !roleHint) {
+    // Unknown spec string not present in policy or standards: do NOT silently default to dps
+    return {
+      policyKey: `${clsSlug || 'unknown'}:unresolved`,
+      role: 'unknown',
+      unresolvedSpec: true,
+      source: 'unresolved',
+      flaskRequired: false,
+      flaskExamples: [],
+      minElixirs: baselineMinElixirs,
+      elixirExamples: ['role elixir'],
+      foodRequired: baselineFoodRequired,
+      foodExamples: ['Feast / Stat Food'],
+      weaponBuffApplicable: false,
+      weaponBuffExamples: [],
+    };
+  }
+
+  const role = stdSpec?.role ?? DEFAULT_ROLE_BY_CLASS_SPEC[stdKey] ?? roleHint;
   const roleBase = loadedPolicy.standards?.roleBaselines?.[role] ?? loadedPolicy.standards?.roleBaselines?.dps;
 
   const extractNames = (arr) => (Array.isArray(arr) ? arr.map((x) => x.name).filter(Boolean).slice(0, 4) : []);
   const weaponApplicable = stdSpec?.applicability?.weaponBuffApplicable ?? roleBase?.weaponBuffApplicable ?? true;
 
   return {
-    policyKey: stdKey || `${clsSlug || 'unknown'}:${specSlug || 'unknown'}`,
+    policyKey: stdKey || `${clsSlug || 'unknown'}:${specSlug}`,
     role,
+    unresolvedSpec: false,
     source: stdSpec ? 'forever-standards' : 'role-baseline',
     flaskRequired: flaskRequiredRoles.has(role),
     flaskExamples: extractNames(roleBase?.flasks).length > 0 ? extractNames(roleBase?.flasks) : ['Flask of the Titans'],
@@ -660,22 +1184,152 @@ function normalizeImbues(rawImbues) {
 // Pre-Pull Policy Evaluation & Normalization
 // ---------------------------------------------------------------------------
 
-export function evaluatePlayerPrePull(playerName, rawPlayer, loadedPolicy) {
+export function resolvePlayerSpec(playerName, rawPlayer, wclIndex = null) {
   const className = String(rawPlayer?.class ?? 'UNKNOWN');
-  const specName = rawPlayer?.spec ? String(rawPlayer.spec) : null;
+  const rawSpec = rawPlayer?.spec ? String(rawPlayer.spec) : null;
+  const sanitizedAddonSpec = sanitizeSpecName(rawSpec, className);
+
+  // 1. Valid non-class spec directly from addon
+  if (sanitizedAddonSpec) {
+    // Special case: Druid "Feral" can be disambiguated into Feral Tank vs Feral DPS via WCL role
+    if (normalizeAlphaLower(className) === 'druid' && normalizeSlug(sanitizedAddonSpec) === 'feral' && wclIndex) {
+      const m = matchPlayerInWclIndex(playerName, className, wclIndex);
+      if (m.status === 'matched' && m.entry?.role) {
+        const disambigSpec = m.entry.role === 'tank' ? 'Feral Tank' : (m.entry.role === 'dps' ? 'Feral DPS' : sanitizedAddonSpec);
+        return {
+          rawSpec,
+          resolvedSpec: disambigSpec,
+          roleHint: m.entry.role,
+          status: 'enriched',
+          source: 'wcl',
+          matchedBy: m.matchedBy,
+          wclName: m.entry.name,
+          candidates: m.candidates,
+          reason: null,
+        };
+      }
+    }
+    return {
+      rawSpec,
+      resolvedSpec: sanitizedAddonSpec,
+      roleHint: null,
+      status: 'addon',
+      source: 'addon',
+      matchedBy: null,
+      wclName: null,
+      candidates: [],
+      reason: null,
+    };
+  }
+
+  // 2. Addon Classic/Wrath talentTabs fallback
+  const tabSpec = classifyTalentTabs(className, rawPlayer?.talentTabs);
+  if (tabSpec) {
+    return {
+      rawSpec,
+      resolvedSpec: tabSpec,
+      roleHint: null,
+      status: 'talent_tabs',
+      source: 'addon_talent_tabs',
+      matchedBy: null,
+      wclName: null,
+      candidates: [],
+      reason: null,
+    };
+  }
+
+  // 3. Addon Forever C_Traits talentNodes fallback
+  const nodeSpec = classifyTalentNodes(className, rawPlayer?.talentNodes);
+  if (nodeSpec) {
+    return {
+      rawSpec,
+      resolvedSpec: nodeSpec,
+      roleHint: null,
+      status: 'talent_nodes',
+      source: 'addon_talent_nodes',
+      matchedBy: null,
+      wclName: null,
+      candidates: [],
+      reason: null,
+    };
+  }
+
+  // 4. Authoritative WCL snapshot spec enrichment (exact -> class-filtered first token)
+  if (wclIndex) {
+    const m = matchPlayerInWclIndex(playerName, className, wclIndex);
+    if (m.status === 'matched' && m.entry) {
+      let spec = m.entry.specName;
+      if (normalizeAlphaLower(className) === 'druid' && normalizeSlug(spec) === 'feral' && m.entry.role) {
+        spec = m.entry.role === 'tank' ? 'Feral Tank' : (m.entry.role === 'dps' ? 'Feral DPS' : spec);
+      }
+      return {
+        rawSpec,
+        resolvedSpec: spec,
+        roleHint: m.entry.role,
+        status: 'enriched',
+        source: 'wcl',
+        matchedBy: m.matchedBy,
+        wclName: m.entry.name,
+        candidates: m.candidates,
+        reason: null,
+      };
+    }
+    if (m.status === 'ambiguous') {
+      return {
+        rawSpec,
+        resolvedSpec: null,
+        roleHint: null,
+        status: 'ambiguous',
+        source: 'none',
+        matchedBy: null,
+        wclName: null,
+        candidates: m.candidates,
+        reason: m.reason,
+      };
+    }
+    return {
+      rawSpec,
+      resolvedSpec: null,
+      roleHint: null,
+      status: 'unresolved',
+      source: 'none',
+      matchedBy: m.matchedBy,
+      wclName: null,
+      candidates: m.candidates,
+      reason: m.reason ?? (rawSpec ? 'class_only_spec' : 'missing_spec'),
+    };
+  }
+
+  return {
+    rawSpec,
+    resolvedSpec: null,
+    roleHint: null,
+    status: 'unresolved',
+    source: 'none',
+    matchedBy: null,
+    wclName: null,
+    candidates: [],
+    reason: rawSpec ? 'class_only_spec' : 'missing_spec',
+  };
+}
+
+export function evaluatePlayerPrePull(playerName, rawPlayer, loadedPolicy, options = {}) {
+  const className = String(rawPlayer?.class ?? 'UNKNOWN');
+  const specResolution = resolvePlayerSpec(playerName, rawPlayer, options.wclIndex ?? null);
+  const specName = specResolution.resolvedSpec;
   const reported = Boolean(rawPlayer?.reported);
   const aurasPartial = Boolean(rawPlayer?.aurasPartial);
   const auras = Array.isArray(rawPlayer?.auras) ? rawPlayer.auras : [];
   const imbues = normalizeImbues(rawPlayer?.imbues);
   const { informational, prePullStock } = classifyBagCounts(rawPlayer?.bagCounts);
   const classified = classifyPlayerAuras(auras);
-  const req = resolveSpecPrePullRequirements(loadedPolicy, className, specName);
+  const req = resolveSpecPrePullRequirements(loadedPolicy, className, specName, specResolution.roleHint);
 
   const violations = [];
 
-  // Weapon imbue status: NEVER falsely flag missing when player did not report via addon
-  let weaponBuffStatus = 'not_applicable';
-  if (req.weaponBuffApplicable) {
+  // Weapon imbue status: NEVER falsely flag missing when player did not report via addon or spec is unresolved
+  let weaponBuffStatus = req.unresolvedSpec ? 'unresolved_spec' : 'not_applicable';
+  if (!req.unresolvedSpec && req.weaponBuffApplicable) {
     if (!reported) {
       weaponBuffStatus = 'unreported';
     } else if (imbues.mh || imbues.oh) {
@@ -692,7 +1346,7 @@ export function evaluatePlayerPrePull(playerName, rawPlayer, loadedPolicy) {
 
   // Aura-based checks: SKIP if aurasPartial === true (R5 secret-value protection)
   if (!aurasPartial) {
-    if (req.flaskRequired && classified.flasks.length === 0) {
+    if (!req.unresolvedSpec && req.flaskRequired && classified.flasks.length === 0) {
       const flag = req.role === 'tank' ? 'TANK_MISSING_FLASK' : 'MISSING_FLASK';
       violations.push({
         flag,
@@ -725,6 +1379,8 @@ export function evaluatePlayerPrePull(playerName, rawPlayer, loadedPolicy) {
   let status = 'OK';
   if (aurasPartial) {
     status = 'PARTIAL';
+  } else if (req.unresolvedSpec) {
+    status = 'UNRESOLVED';
   } else if (violations.length > 0) {
     status = 'MISSING';
   }
@@ -735,6 +1391,17 @@ export function evaluatePlayerPrePull(playerName, rawPlayer, loadedPolicy) {
     spec: specName,
     role: req.role,
     policyKey: req.policyKey,
+    specResolution: {
+      rawSpec: specResolution.rawSpec,
+      resolvedSpec: specResolution.resolvedSpec,
+      role: req.role,
+      status: req.unresolvedSpec && specResolution.status !== 'ambiguous' ? 'unresolved' : specResolution.status,
+      source: specResolution.source,
+      matchedBy: specResolution.matchedBy,
+      wclName: specResolution.wclName,
+      candidates: specResolution.candidates,
+      reason: specResolution.reason,
+    },
     reported,
     aurasPartial,
     status,
@@ -761,6 +1428,23 @@ export function evaluatePlayerPrePull(playerName, rawPlayer, loadedPolicy) {
 export function normalizeAddonSnapshots(rawDb, options = {}) {
   const loadedPolicy = options.loadedPolicy ?? loadConsumablesPolicy(options);
   const nightFilter = options.night ?? null;
+  const repoRoot = options.repoRoot ?? REPO_ROOT;
+  const stateDir = path.resolve(options.stateDir ?? path.join(repoRoot, '.cache/cli'));
+
+  // Explicit WCL index or per-night auto-discovered `.cache/cli/snapshots/<night>.jsonl`
+  const explicitWclIndex = options.wclIndex
+    ?? (options.wclSnapshotsPath ? loadWclSnapshotsIndex(options.wclSnapshotsPath) : null);
+  const wclIndexCache = new Map();
+
+  const getWclIndexForNight = (raidNight) => {
+    if (options.noWclEnrich) return null;
+    if (explicitWclIndex) return explicitWclIndex;
+    if (wclIndexCache.has(raidNight)) return wclIndexCache.get(raidNight);
+    const autoPath = path.join(stateDir, 'snapshots', `${raidNight}.jsonl`);
+    const idx = fs.existsSync(autoPath) ? loadWclSnapshotsIndex(autoPath) : null;
+    wclIndexCache.set(raidNight, idx);
+    return idx;
+  };
 
   const rawSnapshots = Array.isArray(rawDb?.snapshots) ? rawDb.snapshots : [];
   const byNight = new Map();
@@ -771,18 +1455,40 @@ export function normalizeAddonSnapshots(rawDb, options = {}) {
     const raidNight = String(rawSnap.raidNight ?? (ts > 0 ? new Date((ts - 4 * 3600) * 1000).toISOString().slice(0, 10) : 'unknown'));
     if (nightFilter && raidNight !== nightFilter) continue;
 
+    const wclIndex = getWclIndexForNight(raidNight);
     const rawPlayers = rawSnap.players && typeof rawSnap.players === 'object' ? rawSnap.players : {};
     const playerNames = Object.keys(rawPlayers).sort((a, b) => a.localeCompare(b));
-    const evaluatedPlayers = playerNames.map((name) => evaluatePlayerPrePull(name, rawPlayers[name], loadedPolicy));
+    const evaluatedPlayers = playerNames.map((name) =>
+      evaluatePlayerPrePull(name, rawPlayers[name], loadedPolicy, { wclIndex }),
+    );
 
     const summary = {
       totalPlayers: evaluatedPlayers.length,
       okCount: evaluatedPlayers.filter((p) => p.status === 'OK').length,
       missingCount: evaluatedPlayers.filter((p) => p.status === 'MISSING').length,
       partialCount: evaluatedPlayers.filter((p) => p.status === 'PARTIAL').length,
+      unresolvedSpecCount: evaluatedPlayers.filter((p) => p.status === 'UNRESOLVED').length,
+      enrichedSpecCount: evaluatedPlayers.filter((p) => p.specResolution.status === 'enriched').length,
+      ambiguousSpecCount: evaluatedPlayers.filter((p) => p.specResolution.status === 'ambiguous').length,
       unreportedImbueCount: evaluatedPlayers.filter((p) => p.detected.weaponBuffStatus === 'unreported').length,
       totalViolations: evaluatedPlayers.reduce((sum, p) => sum + p.violations.length, 0),
     };
+
+    const inspectQueuePending = Number.isFinite(Number(rawSnap.inspectQueuePending))
+      ? Number(rawSnap.inspectQueuePending)
+      : 0;
+    const inspectPendingCount = Number.isFinite(Number(rawSnap.inspectPendingCount))
+      ? Number(rawSnap.inspectPendingCount)
+      : 0;
+    const inspectUnreachableCount = Number.isFinite(Number(rawSnap.inspectUnreachableCount))
+      ? Number(rawSnap.inspectUnreachableCount)
+      : 0;
+
+    // Never promote routine inspectQueuePending > 0 into partial=true when cached data is complete
+    const partialReasons = Array.isArray(rawSnap.partialReasons) ? rawSnap.partialReasons : [];
+    const partial = rawSnap.partial !== undefined
+      ? Boolean(rawSnap.partial)
+      : (partialReasons.length > 0 || evaluatedPlayers.some((p) => p.aurasPartial));
 
     const normalizedSnap = {
       ts,
@@ -796,8 +1502,11 @@ export function normalizeAddonSnapshots(rawDb, options = {}) {
       zoneName: rawSnap.zoneName ?? null,
       groupSize: Number(rawSnap.groupSize) || evaluatedPlayers.length,
       snapshotAgeSec: rawSnap.snapshotAgeSec ?? null,
-      partial: Boolean(rawSnap.partial),
-      partialReasons: Array.isArray(rawSnap.partialReasons) ? rawSnap.partialReasons : [],
+      inspectQueuePending,
+      inspectPendingCount,
+      inspectUnreachableCount,
+      partial,
+      partialReasons,
       readyCheck: rawSnap.readyCheck ?? null,
       summary,
       players: evaluatedPlayers,
@@ -810,6 +1519,7 @@ export function normalizeAddonSnapshots(rawDb, options = {}) {
   const nights = {};
   for (const [raidNight, snaps] of byNight.entries()) {
     snaps.sort((a, b) => a.ts - b.ts);
+    const wclIndex = getWclIndexForNight(raidNight);
     nights[raidNight] = {
       schemaVersion: NORMALIZED_SCHEMA_VERSION,
       raidNight,
@@ -822,6 +1532,20 @@ export function normalizeAddonSnapshots(rawDb, options = {}) {
         standardsVersion: loadedPolicy.standardsVersion,
         potionsAndRecoveryMode: 'informational-only (T29)',
       },
+      wclEnrichment: wclIndex
+        ? {
+          enabled: true,
+          sourcePath: (() => {
+            const rel = path.relative(repoRoot, wclIndex.sourcePath);
+            return rel && !rel.startsWith('..') ? rel : wclIndex.sourcePath;
+          })(),
+          raiderCount: wclIndex.raiderCount,
+        }
+        : {
+          enabled: false,
+          sourcePath: null,
+          raiderCount: 0,
+        },
       snapshotCount: snaps.length,
       snapshots: snaps,
     };
@@ -837,10 +1561,13 @@ export function normalizeAddonSnapshots(rawDb, options = {}) {
 export function formatPrePullReport(nightData) {
   const lines = [];
   lines.push(`=== BFFS Pre-Pull Addon Report — ${nightData.raidNight} ===`);
+  const wclNote = nightData.wclEnrichment?.enabled
+    ? `WCL spec enrichment: ${nightData.wclEnrichment.sourcePath} (${nightData.wclEnrichment.raiderCount} raiders)`
+    : 'WCL spec enrichment: off';
   lines.push(
     `Policy: ${nightData.policy.source} (v${nightData.policy.policyVersion}) | `
     + `Potions & Resource Recovery: ${nightData.policy.potionsAndRecoveryMode} | `
-    + `Snapshots: ${nightData.snapshotCount}`,
+    + `${wclNote} | Snapshots: ${nightData.snapshotCount}`,
   );
   lines.push('');
 
@@ -850,13 +1577,21 @@ export function formatPrePullReport(nightData) {
       ? ` — ${s.encounterName}${s.encounterId ? ` (#${s.encounterId})` : ''}`
       : (s.zoneName ? ` — ${s.zoneName}` : '');
     const ageLabel = s.snapshotAgeSec != null ? ` [age ${s.snapshotAgeSec}s]` : '';
+    const queueLabel = s.inspectQueuePending > 0 ? ` [queue: ${s.inspectQueuePending} pending]` : '';
+    const partialLabel = s.partial ? ` [partial: ${s.partialReasons.join(',') || 'true'}]` : '';
     lines.push(
-      `[#${i + 1}] ${s.trigger}${encLabel} @ ${s.isoTime ?? s.ts}${ageLabel} `
-      + `(OK ${s.summary.okCount}, MISSING ${s.summary.missingCount}, PARTIAL ${s.summary.partialCount})`,
+      `[#${i + 1}] ${s.trigger}${encLabel} @ ${s.isoTime ?? s.ts}${ageLabel}${queueLabel}${partialLabel} `
+      + `(OK ${s.summary.okCount}, MISSING ${s.summary.missingCount}, PARTIAL ${s.summary.partialCount}, UNRESOLVED ${s.summary.unresolvedSpecCount})`,
     );
 
     for (const p of s.players) {
-      const specLabel = `${p.class}${p.spec ? `/${p.spec}` : ''} (${p.role})`;
+      const specText = p.spec ? `/${p.spec}` : '/?';
+      const enrichTag = p.specResolution.status === 'enriched'
+        ? ` [wcl:${p.specResolution.matchedBy}]`
+        : (p.specResolution.status === 'talent_nodes' || p.specResolution.status === 'talent_tabs'
+          ? ` [${p.specResolution.status}]`
+          : '');
+      const specLabel = `${p.class}${specText} (${p.role})${enrichTag}`;
       const imbueNote = p.detected.weaponBuffStatus === 'unreported'
         ? ' [imbue: unreported]'
         : (p.detected.weaponBuffStatus === 'present'
@@ -868,12 +1603,20 @@ export function formatPrePullReport(nightData) {
       const infoNote = infoItems ? ` | info (T29): ${infoItems}` : '';
 
       if (p.status === 'OK') {
-        lines.push(`  [OK]      ${p.name} (${specLabel})${imbueNote}${infoNote}`);
+        lines.push(`  [OK]         ${p.name} (${specLabel})${imbueNote}${infoNote}`);
       } else if (p.status === 'PARTIAL') {
-        lines.push(`  [PARTIAL] ${p.name} (${specLabel}) — secret/partial aura read; skipped missing checks${imbueNote}${infoNote}`);
+        lines.push(`  [PARTIAL]    ${p.name} (${specLabel}) — secret/partial aura read; skipped missing checks${imbueNote}${infoNote}`);
+      } else if (p.status === 'UNRESOLVED') {
+        const candStr = p.specResolution.candidates.length > 0
+          ? ` candidates=[${p.specResolution.candidates.join(', ')}]`
+          : '';
+        const issueStr = p.violations.length > 0 ? `; ${p.violations.map((v) => v.message).join('; ')}` : '';
+        lines.push(
+          `  [UNRESOLVED] ${p.name} (${specLabel}) — spec ${p.specResolution.status} (${p.specResolution.reason ?? 'unknown'}${candStr}); role-dependent checks skipped${issueStr}${infoNote}`,
+        );
       } else {
         const issueStr = p.violations.map((v) => v.message).join('; ');
-        lines.push(`  [MISSING] ${p.name} (${specLabel}) — ${issueStr}${imbueNote}${infoNote}`);
+        lines.push(`  [MISSING]    ${p.name} (${specLabel}) — ${issueStr}${imbueNote}${infoNote}`);
       }
     }
     lines.push('');
@@ -938,6 +1681,11 @@ export function importAddonSnapshots(options = {}) {
     loadedPolicy,
     night: options.night ?? null,
     importedAt: options.importedAt,
+    wclSnapshotsPath: options.wclSnapshotsPath,
+    wclIndex: options.wclIndex,
+    stateDir: options.stateDir,
+    noWclEnrich: options.noWclEnrich,
+    repoRoot: options.repoRoot,
   });
 
   const outDir = path.resolve(options.outDir ?? path.join(REPO_ROOT, '.cache/cli/addon-snapshots'));
@@ -963,10 +1711,11 @@ export function runSelfCheck() {
 
   const tmpOutDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bffs-addon-selfcheck-'));
   try {
-    // 1. Parse + import Lua SavedVariables fixture
+    // 1. Parse + import Lua SavedVariables fixture (with WCL auto-enrich disabled to test addon-only first)
     const res = importAddonSnapshots({
       file: fixturePath,
       outDir: tmpOutDir,
+      noWclEnrich: true,
       importedAt: '2026-12-28T23:00:00.000Z',
     });
 
@@ -1025,12 +1774,41 @@ export function runSelfCheck() {
     assert.equal(ragorog.status, 'PARTIAL');
     assert.equal(ragorog.violations.length, 0);
 
-    // Snapshot 2: ENCOUNTER_START frozen snapshot
+    // BrokenSpecPal: Forever class-only spec ("Paladin") with NO talents/WCL -> MUST NOT default to dps or paladin:paladin
+    const brokenPal = byName(snap1, 'BrokenSpecPal');
+    assert.equal(brokenPal.status, 'UNRESOLVED');
+    assert.equal(brokenPal.role, 'unknown');
+    assert.equal(brokenPal.spec, null);
+    assert.equal(brokenPal.policyKey, 'paladin:unresolved');
+    assert.equal(brokenPal.specResolution.status, 'unresolved');
+    assert.equal(brokenPal.specResolution.reason, 'class_only_spec');
+
+    // TalentNodePal: Forever class-only spec ("Paladin") + Protection C_Traits talentNodes -> resolves to Protection (tank) & catches TANK_MISSING_FLASK
+    const talentPal = byName(snap1, 'TalentNodePal');
+    assert.equal(talentPal.spec, 'Protection');
+    assert.equal(talentPal.role, 'tank');
+    assert.equal(talentPal.specResolution.status, 'talent_nodes');
+    assert.equal(talentPal.status, 'MISSING');
+    assert.deepEqual(talentPal.violations.map((v) => v.flag), ['TANK_MISSING_FLASK']);
+
+    // TalentTabSham: Forever class-only spec ("Shaman") + Classic talentTabs (Enhancement=31) -> resolves to Enhancement (dps)
+    const talentSham = byName(snap1, 'TalentTabSham');
+    assert.equal(talentSham.spec, 'Enhancement');
+    assert.equal(talentSham.role, 'dps');
+    assert.equal(talentSham.specResolution.status, 'talent_tabs');
+    assert.equal(talentSham.status, 'OK');
+
+    // Snapshot 2: ENCOUNTER_START frozen snapshot with inspectQueuePending=3 but cached data complete -> partial MUST be false!
     const snap2 = night.snapshots[1];
     assert.equal(snap2.trigger, 'ENCOUNTER_START');
     assert.equal(snap2.encounterId, 3337);
     assert.equal(snap2.encounterName, 'Bandalar, Summit Guardian');
     assert.equal(snap2.snapshotAgeSec, 3);
+    assert.equal(snap2.partial, false, 'Snapshot with pending queue but complete cached data must NOT be partial');
+    assert.equal(snap2.inspectQueuePending, 3);
+    assert.equal(snap2.inspectPendingCount, 1);
+    assert.equal(snap2.inspectUnreachableCount, 1);
+    assert.deepEqual(snap2.partialReasons, []);
     assert.equal(byName(snap2, 'Thunder Mage').status, 'OK');
     assert.deepEqual(byName(snap2, 'Apple Pi').violations.map((v) => v.flag), ['TANK_MISSING_FLASK']);
 
@@ -1039,23 +1817,124 @@ export function runSelfCheck() {
     const parsedFromJson = parseLuaSavedVariables(JSON.stringify(parsedFromLua));
     assert.equal(parsedFromJson.snapshots.length, 2);
 
-    // 3. Verify fallback to `forever-standards.json` + `forever-policy.json` (when consumables policy absent)
+    // 3. Verify WCL snapshot enrichment (`--wcl-snapshots` & safe first-token / ambiguous / missing handling)
+    const wclJsonlPath = path.join(tmpOutDir, '2026-12-28.jsonl');
+    const wclLines = [
+      { raidNight: '2026-12-28', raider: { name: 'BrokenSpecPal', className: 'Paladin', specName: 'Protection', role: 'tank' } },
+      { raidNight: '2026-12-28', raider: { name: 'Ragorog Deathweaver', className: 'Hunter', specName: 'Marksmanship', role: 'dps' } },
+      { raidNight: '2026-12-28', raider: { name: 'Litch Mikonnell', className: 'Warlock', specName: 'Affliction', role: 'dps' } },
+      { raidNight: '2026-12-28', raider: { name: 'Litch Tank', className: 'Warrior', specName: 'Protection', role: 'tank' } },
+      { raidNight: '2026-12-28', raider: { name: 'Alex Holy', className: 'Paladin', specName: 'Holy', role: 'healer' } },
+      { raidNight: '2026-12-28', raider: { name: 'Alex Tank', className: 'Paladin', specName: 'Protection', role: 'tank' } },
+      { raidNight: '2026-12-28', raider: { name: 'Bear Tank', className: 'Druid', specName: 'Feral', role: 'tank' } },
+    ].map((r) => JSON.stringify(r)).join('\n') + '\n';
+    fs.writeFileSync(wclJsonlPath, wclLines, 'utf8');
+
+    const wclIndex = loadWclSnapshotsIndex(wclJsonlPath);
+    const loadedPolicy = loadConsumablesPolicy();
+
+    // 3a. Exact match enriches class-only BrokenSpecPal -> Protection (tank) & enforces TANK_MISSING_FLASK
+    const enrichedPal = evaluatePlayerPrePull('BrokenSpecPal', parsedFromLua.snapshots[0].players['BrokenSpecPal'], loadedPolicy, { wclIndex });
+    assert.equal(enrichedPal.spec, 'Protection');
+    assert.equal(enrichedPal.role, 'tank');
+    assert.equal(enrichedPal.specResolution.status, 'enriched');
+    assert.equal(enrichedPal.specResolution.matchedBy, 'exact');
+    assert.deepEqual(enrichedPal.violations.map((v) => v.flag), ['TANK_MISSING_FLASK']);
+
+    // 3b. First-token match: "Ragorog" -> "Ragorog Deathweaver" (Marksmanship)
+    const enrichedHunter = evaluatePlayerPrePull('Ragorog', {
+      class: 'HUNTER',
+      spec: 'Hunter',
+      reported: false,
+      aurasPartial: false,
+      auras: [{ spellId: 17538, name: 'Elixir of the Mongoose' }, { spellId: 1249520, name: 'Well Fed' }],
+    }, loadedPolicy, { wclIndex });
+    assert.equal(enrichedHunter.spec, 'Marksmanship');
+    assert.equal(enrichedHunter.role, 'dps');
+    assert.equal(enrichedHunter.specResolution.status, 'enriched');
+    assert.equal(enrichedHunter.specResolution.matchedBy, 'first-token');
+    assert.equal(enrichedHunter.specResolution.wclName, 'Ragorog Deathweaver');
+
+    // 3c. First-token class disambiguation: "Litch" (WARLOCK) narrows to "Litch Mikonnell", skipping "Litch Tank" (Warrior)
+    const enrichedWarlock = evaluatePlayerPrePull('Litch', {
+      class: 'WARLOCK',
+      spec: 'Warlock',
+      reported: false,
+      aurasPartial: false,
+      auras: [{ spellId: 17628, name: 'Flask of Supreme Power' }, { spellId: 17539, name: 'Greater Arcane Elixir' }, { spellId: 1249520, name: 'Well Fed' }],
+    }, loadedPolicy, { wclIndex });
+    assert.equal(enrichedWarlock.spec, 'Affliction');
+    assert.equal(enrichedWarlock.specResolution.status, 'enriched');
+    assert.equal(enrichedWarlock.specResolution.wclName, 'Litch Mikonnell');
+
+    // 3d. Ambiguous first-token (same class): "Alex" (PALADIN) matches both "Alex Holy" & "Alex Tank" -> MUST NOT guess!
+    const ambigPal = evaluatePlayerPrePull('Alex', {
+      class: 'PALADIN',
+      spec: 'Paladin',
+      reported: false,
+      aurasPartial: false,
+      auras: [{ spellId: 17539, name: 'Greater Arcane Elixir' }, { spellId: 1249520, name: 'Well Fed' }],
+    }, loadedPolicy, { wclIndex });
+    assert.equal(ambigPal.status, 'UNRESOLVED');
+    assert.equal(ambigPal.role, 'unknown');
+    assert.equal(ambigPal.spec, null);
+    assert.equal(ambigPal.specResolution.status, 'ambiguous');
+    assert.deepEqual(ambigPal.specResolution.candidates, ['Alex Holy', 'Alex Tank']);
+
+    // 3e. Missing from WCL: "Unknownpal" (PALADIN) -> explicitly unresolved, never silently dps
+    const missingWcl = evaluatePlayerPrePull('Unknownpal', {
+      class: 'PALADIN',
+      spec: 'Paladin',
+      reported: false,
+      aurasPartial: false,
+      auras: [{ spellId: 17539, name: 'Greater Arcane Elixir' }, { spellId: 1249520, name: 'Well Fed' }],
+    }, loadedPolicy, { wclIndex });
+    assert.equal(missingWcl.status, 'UNRESOLVED');
+    assert.equal(missingWcl.role, 'unknown');
+    assert.equal(missingWcl.specResolution.status, 'unresolved');
+    assert.equal(missingWcl.specResolution.reason, 'not_in_wcl');
+
+    // 3f. Druid Feral + WCL role=tank -> Feral Tank policy key
+    const feralTank = evaluatePlayerPrePull('Bear', {
+      class: 'DRUID',
+      spec: 'Druid',
+      reported: false,
+      aurasPartial: false,
+      auras: [{ spellId: 17538, name: 'Elixir of the Mongoose' }, { spellId: 1249520, name: 'Well Fed' }],
+    }, loadedPolicy, { wclIndex });
+    assert.equal(feralTank.spec, 'Feral Tank');
+    assert.equal(feralTank.role, 'tank');
+    assert.equal(feralTank.policyKey, 'Druid/Feral Tank');
+    assert.deepEqual(feralTank.violations.map((v) => v.flag), ['TANK_MISSING_FLASK']);
+
+    // 4. Verify fallback to `forever-standards.json` + `forever-policy.json` (when consumables policy absent)
     const loadedFallback = loadConsumablesPolicy({ policyPath: path.join(tmpOutDir, 'nonexistent-policy.json') });
     const mageFallbackEval = evaluatePlayerPrePull('Thunder Mage', parsedFromLua.snapshots[0].players['Thunder Mage'], loadedFallback);
-    // Under base forever-policy.json, non-tank flask is optional; elixir + food required, potions/runes still informational
     assert.deepEqual(
       mageFallbackEval.violations.map((v) => v.flag).sort(),
       ['MISSING_ELIXIR', 'MISSING_FOOD'],
     );
+    // Class-only spec under fallback also stays unresolved (never dps!)
+    const palFallbackEval = evaluatePlayerPrePull('BrokenSpecPal', parsedFromLua.snapshots[0].players['BrokenSpecPal'], loadedFallback);
+    assert.equal(palFallbackEval.role, 'unknown');
+    assert.equal(palFallbackEval.policyKey, 'paladin:unresolved');
 
-    // 4. Verify human-readable report formatting
-    const reportText = formatPrePullReport(night);
+    // 5. Verify human-readable report formatting (with WCL enrichment enabled)
+    const enrichedImport = importAddonSnapshots({
+      file: fixturePath,
+      outDir: tmpOutDir,
+      wclSnapshotsPath: wclJsonlPath,
+      importedAt: '2026-12-28T23:00:00.000Z',
+    });
+    const reportText = formatPrePullReport(enrichedImport.nights['2026-12-28']);
     assert.ok(reportText.includes('BFFS Pre-Pull Addon Report — 2026-12-28'));
     assert.ok(reportText.includes('T29'));
     assert.ok(reportText.includes('[imbue: unreported]'));
-    assert.ok(reportText.includes('[PARTIAL] Ragorog'));
+    assert.ok(reportText.includes('[PARTIAL]'));
+    assert.ok(reportText.includes('[wcl:exact]'));
+    assert.ok(reportText.includes('[queue: 3 pending]'));
 
-    console.log('Self-check PASSED (Lua parser, JSON export parser, normalization, forever-consumables-policy + fallback, T29 informational potions/runes, unreported imbues, aurasPartial guard).');
+    console.log('Self-check PASSED (Lua/JSON parsers, class-only spec guard, talentNodes/talentTabs fallback, WCL exact/first-token/ambiguous/missing enrichment, non-partial queue lag, T29 informational potions/runes, unreported imbues, aurasPartial guard).');
     console.log('');
     console.log(reportText);
   } finally {
@@ -1073,6 +1952,7 @@ function parseCliArgs(argv) {
     const a = argv[i];
     if (a === '--self-check') opts.selfCheck = true;
     else if (a === '--quiet') opts.quiet = true;
+    else if (a === '--no-wcl-enrich') opts.noWclEnrich = true;
     else if (a === '--help' || a === '-h') opts.help = true;
     else if (a === '--file' && argv[i + 1]) opts.file = argv[++i];
     else if (a === '--wow-dir' && argv[i + 1]) opts.wowDir = argv[++i];
@@ -1080,6 +1960,8 @@ function parseCliArgs(argv) {
     else if (a === '--out-dir' && argv[i + 1]) opts.outDir = argv[++i];
     else if (a === '--night' && argv[i + 1]) opts.night = argv[++i];
     else if (a === '--policy' && argv[i + 1]) opts.policyPath = argv[++i];
+    else if (a === '--wcl-snapshots' && argv[i + 1]) opts.wclSnapshotsPath = argv[++i];
+    else if (a === '--state-dir' && argv[i + 1]) opts.stateDir = argv[++i];
     else throw new Error(`Unknown or incomplete argument: ${a}`);
   }
   return opts;
@@ -1089,15 +1971,19 @@ function printUsage() {
   console.log(`Usage: node scripts/import-addon-snapshots.mjs [options]
 
 Options:
-  --file <path>      Path to BFFSRaidSnapshot.lua (or /bffs export JSON)
-  --wow-dir <dir>    WoW root directory (auto-checks _forever_/WTF/Account/<acct>/SavedVariables/)
-  --account <name>   WoW Account folder name under WTF/Account/
-  --out-dir <dir>    Output directory (default: .cache/cli/addon-snapshots)
-  --night <date>     Filter to a single YYYY-MM-DD raid night
-  --policy <path>    Override consumables policy JSON path
-  --quiet            Write JSON only; suppress stdout policy report
-  --self-check       Run built-in assert verification against fixture
-  -h, --help         Show this help`);
+  --file <path>           Path to BFFSRaidSnapshot.lua (or /bffs export JSON)
+  --wow-dir <dir>         WoW root directory (auto-checks _forever_/WTF/Account/<acct>/SavedVariables/)
+  --account <name>        WoW Account folder name under WTF/Account/
+  --out-dir <dir>         Output directory (default: .cache/cli/addon-snapshots)
+  --night <date>          Filter to a single YYYY-MM-DD raid night
+  --policy <path>         Override consumables policy JSON path
+  --wcl-snapshots <path>  WCL snapshots JSONL for authoritative spec/role enrichment
+                          (auto-checks .cache/cli/snapshots/<night>.jsonl when omitted)
+  --state-dir <dir>       CLI state dir for auto WCL snapshot lookup (default: .cache/cli)
+  --no-wcl-enrich         Disable automatic WCL snapshot spec enrichment
+  --quiet                 Write JSON only; suppress stdout policy report
+  --self-check            Run built-in assert verification against fixture
+  -h, --help              Show this help`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {

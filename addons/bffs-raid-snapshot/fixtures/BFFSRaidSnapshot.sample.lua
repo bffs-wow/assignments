@@ -3,7 +3,7 @@
 -- Used by: node scripts/import-addon-snapshots.mjs --self-check
 BFFSRaidSnapshotDB = {
 	["schemaVersion"] = 1,
-	["addonVersion"] = "0.1.0",
+	["addonVersion"] = "0.2.0",
 	["maxSnapshots"] = 200,
 	["snapshots"] = {
 		[1] = {
@@ -215,6 +215,114 @@ BFFSRaidSnapshotDB = {
 					["imbues"] = {},
 					["bagCounts"] = {},
 				},
+				["BrokenSpecPal"] = {
+					["class"] = "PALADIN",
+					["spec"] = "Paladin", -- Forever class-only spec bug (T32): must stay UNRESOLVED without talents/WCL
+					["rawSpecId"] = 1451,
+					["aurasPartial"] = false,
+					["reported"] = false,
+					["auras"] = {
+						[1] = {
+							["spellId"] = 17539,
+							["name"] = "Greater Arcane Elixir",
+							["expirationTime"] = 15200.0,
+							["duration"] = 3600,
+							["remSec"] = 2820,
+						},
+						[2] = {
+							["spellId"] = 1249520,
+							["name"] = "Well Fed",
+							["expirationTime"] = 14100.0,
+							["duration"] = 1800,
+							["remSec"] = 1720,
+						},
+					},
+					["gearEnchants"] = {
+						[16] = 2504,
+					},
+					["imbues"] = {},
+					["bagCounts"] = {},
+				},
+				["TalentNodePal"] = {
+					["class"] = "PALADIN",
+					["spec"] = "Paladin", -- Class-only spec recovered via Forever C_Traits Protection nodeIDs
+					["rawSpecId"] = 1451,
+					["talentNodes"] = {
+						[105625] = 1,
+						[105626] = 5,
+						[105627] = 5,
+						[105628] = 1,
+						[105630] = 3,
+						[105634] = 3,
+						[105636] = 5,
+						[105707] = 5,
+						[110874] = 2,
+						[110875] = 1,
+						[110879] = 3,
+					},
+					["aurasPartial"] = false,
+					["reported"] = false,
+					["auras"] = {
+						[1] = {
+							["spellId"] = 17539,
+							["name"] = "Greater Arcane Elixir",
+							["expirationTime"] = 15200.0,
+							["duration"] = 3600,
+							["remSec"] = 2820,
+						},
+						[2] = {
+							["spellId"] = 1249520,
+							["name"] = "Well Fed",
+							["expirationTime"] = 14100.0,
+							["duration"] = 1800,
+							["remSec"] = 1720,
+						},
+					},
+					["gearEnchants"] = {
+						[16] = 2504,
+					},
+					["imbues"] = {},
+					["bagCounts"] = {},
+				},
+				["TalentTabSham"] = {
+					["class"] = "SHAMAN",
+					["spec"] = "Shaman", -- Class-only spec recovered via Classic talentTabs
+					["talentTabs"] = {
+						[1] = { ["name"] = "Elemental", ["points"] = 10 },
+						[2] = { ["name"] = "Enhancement", ["points"] = 31 },
+						[3] = { ["name"] = "Restoration", ["points"] = 10 },
+					},
+					["aurasPartial"] = false,
+					["reported"] = false,
+					["auras"] = {
+						[1] = {
+							["spellId"] = 17628,
+							["name"] = "Flask of Supreme Power",
+							["expirationTime"] = 19500.0,
+							["duration"] = 7200,
+							["remSec"] = 7100,
+						},
+						[2] = {
+							["spellId"] = 17538,
+							["name"] = "Elixir of the Mongoose",
+							["expirationTime"] = 15400.0,
+							["duration"] = 3600,
+							["remSec"] = 3020,
+						},
+						[3] = {
+							["spellId"] = 1249520,
+							["name"] = "Well Fed",
+							["expirationTime"] = 14100.0,
+							["duration"] = 1800,
+							["remSec"] = 1720,
+						},
+					},
+					["gearEnchants"] = {
+						[16] = 1900,
+					},
+					["imbues"] = {},
+					["bagCounts"] = {},
+				},
 			},
 		},
 		[2] = {
@@ -226,6 +334,9 @@ BFFSRaidSnapshotDB = {
 			["zoneName"] = "Hyjal Summit",
 			["groupSize"] = 20,
 			["snapshotAgeSec"] = 3,
+			["inspectQueuePending"] = 3,
+			["inspectPendingCount"] = 1,
+			["inspectUnreachableCount"] = 1,
 			["partial"] = false,
 			["partialReasons"] = {},
 			["players"] = {
