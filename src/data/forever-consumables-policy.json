@@ -1,11 +1,11 @@
 {
   "schemaVersion": "1.0.0",
-  "policyVersion": "2026-12-23",
-  "generatedAt": "2026-12-23T04:47:39.648Z",
+  "policyVersion": "2026-12-30",
+  "generatedAt": "2026-12-30T18:01:11.860Z",
   "sourceTab": "All Consumables",
   "workbookTitle": "Best Friends Forever Raider Review",
   "sourceRowCount": 691,
-  "sourceRequiredRowCount": 151,
+  "sourceRequiredRowCount": 153,
   "policySpecCount": 19,
   "derivationRules": [
     "Split Druid Feral into Feral DPS (Role=DPS) and Feral Tank (Role=Tank); Rogue policy uses Spec=All (Subtlety non-required extras excluded).",
@@ -268,6 +268,13 @@
           ],
           "notes": [
             "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Elixir of the Mongoose",
+          "types": [],
+          "notes": [
+            "Officer manual edit on Required Consumables tab"
           ]
         }
       ],
@@ -631,12 +638,14 @@
       "spec": "Protection",
       "role": "Tank",
       "flask": {
-        "mode": "all",
+        "mode": "pick_one",
         "items": [
-          "Flask of the Titans"
+          "Flask of the Titans",
+          "Flask of Supreme Power"
         ],
         "types": [
-          "Health"
+          "Health",
+          "Spell Power"
         ],
         "notes": [
           "Limit: 1 total"
@@ -688,12 +697,19 @@
           "notes": [
             "Limit: 1 per buff type"
           ]
+        },
+        {
+          "item": "Elixir of the Mongoose",
+          "types": [],
+          "notes": [
+            "Officer manual edit on Required Consumables tab"
+          ]
         }
       ],
       "weaponBuff": {
         "mode": "all",
         "items": [
-          "Frost Oil"
+          "Wizard Oil"
         ],
         "types": [
           "Damage/Threat"
@@ -760,6 +776,13 @@
           ],
           "notes": [
             "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Elixir of the Mongoose",
+          "types": [],
+          "notes": [
+            "Officer manual edit on Required Consumables tab"
           ]
         }
       ],
@@ -1013,6 +1036,13 @@
           "notes": [
             "Limit: 1 per buff type — Primary stats do NOT stack with class buffs"
           ]
+        },
+        {
+          "item": "Elixir of the Mongoose/Any 2% Crit",
+          "types": [],
+          "notes": [
+            "Officer manual edit on Required Consumables tab"
+          ]
         }
       ],
       "weaponBuff": {
@@ -1066,19 +1096,26 @@
           ]
         },
         {
-          "item": "Elixir of Greater Strength",
+          "item": "Greater Arcane Elixir",
           "types": [
-            "Strength"
+            "Spell Power"
           ],
           "notes": [
             "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Elixir of Greater Strength",
+          "types": [],
+          "notes": [
+            "Officer manual edit on Required Consumables tab"
           ]
         }
       ],
       "weaponBuff": {
         "mode": "all",
         "items": [
-          "Shadow Oil/Stone/whatever is BIS"
+          "Elemental Sharpening Stone"
         ],
         "types": [
           "Weapon Buffs"
@@ -1259,6 +1296,13 @@
           ]
         },
         {
+          "item": "Elixir of the Mongoose",
+          "types": [],
+          "notes": [
+            "Officer manual edit on Required Consumables tab"
+          ]
+        },
+        {
           "item": "Elixir of Greater Strength",
           "types": [],
           "notes": [
@@ -1341,6 +1385,13 @@
           ],
           "notes": [
             "Limit: 1 per buff type"
+          ]
+        },
+        {
+          "item": "Elixir of the Mongoose",
+          "types": [],
+          "notes": [
+            "Officer manual edit on Required Consumables tab"
           ]
         }
       ],
